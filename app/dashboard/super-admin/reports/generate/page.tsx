@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 // Topbar, background) and middleware.ts (Super Admin only) apply
 // automatically.
 //
-// Phase 1: frontend UI only — no API calls yet.
+// Phase 2: the page loads its filter options and report preview from
+// GET /api/super-admin/reports (Super Admin only).
 export default function GenerateReportPage() {
   return <SuperAdminGenerateReport />;
 }

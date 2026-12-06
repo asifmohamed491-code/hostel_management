@@ -1,9 +1,9 @@
 // super-admin-reports.ts
-// Generate Report — Phase 1 (frontend UI only).
-// Static CONFIGURATION for the Generate Report page: the five report
-// categories and which filter controls each one shows. This file holds no
-// statistics or sample records. Filter option lists (blocks, departments,
-// years ...) and the report data itself are loaded from MongoDB in Phase 2+.
+// Generate Report — shared (client + server) definitions.
+// Static CONFIGURATION (the five report categories and the filters each one
+// shows) plus the Phase 2 response types of GET /api/super-admin/reports.
+// This file holds no statistics or sample records: filter option lists and
+// all report data come from MongoDB through that API.
 
 export type ReportCategoryId =
   | "attendance"
@@ -86,3 +86,88 @@ export const DEFAULT_REPORT_FILTERS: ReportFilterValues = {
   year: "all",
   status: "all",
 };
+
+// ---------------------------------------------------------------------------
+// Phase 2 — shared (client + server) types for the report API.
+// GET /api/super-admin/reports?type=<report>&... returns a ReportResponse;
+// GET /api/super-admin/reports?type=options returns ReportOptions.
+// Values are display-ready strings so later phases (PDF / Excel / CSV / Print)
+// can render exactly what the preview shows.
+// ---------------------------------------------------------------------------
+
+export const REPORT_PAGE_SIZE = 10;
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/** Status filter options per report (values are what the API accepts). */
+export const STATUS_OPTIONS: Partial<Record<ReportCategoryId, SelectOption[]>> = {
+  attendance: [
+    { value: "all", label: "All" },
+    { value: "present", label: "Present" },
+    { value: "late", label: "Late" },
+    { value: "absent", label: "Absent" },
+  ],
+  students: [
+    { value: "all", label: "All" },
+    { value: "active", label: "Active" },
+    { value: "inactive", label: "Inactive" },
+  ],
+  "hostel-rooms": [
+    { value: "all", label: "All" },
+    { value: "available", label: "Available" },
+    { value: "partial", label: "Partially Occupied" },
+    { value: "full", label: "Full" },
+  ],
+  wardens: [
+    { value: "all", label: "All" },
+    { value: "active", label: "Active" },
+    { value: "inactive", label: "Inactive" },
+  ],
+};
+
+export interface ReportOptions {
+  blocks: string[];
+  departments: string[];
+  years: string[];
+}
+
+export interface ReportColumn {
+  key: string;
+  label: string;
+  align?: "left" | "right";
+  /** "status" cells are rendered as a coloured badge. */
+  kind?: "text" | "status";
+}
+
+export type ReportCell = string | number | null;
+
+export interface ReportSummaryItem {
+  id: string;
+  label: string;
+  value: string;
+  caption?: string;
+  /** Optional heading used to group items (Overall Summary). */
+  group?: string;
+}
+
+export interface ReportTable {
+  title?: string;
+  columns: ReportColumn[];
+  rows: Record<string, ReportCell>[];
+}
+
+export interface ReportResponse {
+  type: ReportCategoryId;
+  title: string;
+  generatedAt: string;
+  appliedFilters: { label: string; value: string }[];
+  summary: ReportSummaryItem[];
+  table: ReportTable | null;
+  pagination: { total: number; page: number; limit: number; totalPages: number };
+  notes: string[];
+  /** true when there are no underlying records at all for the chosen filters. */
+  isEmpty: boolean;
+}
