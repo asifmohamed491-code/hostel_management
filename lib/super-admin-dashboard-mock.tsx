@@ -186,7 +186,7 @@ export const SUPER_ADMIN_QUICK_ACTIONS: SuperAdminQuickAction[] = [
   { id: "manage-blocks", label: "Manage Hostel Blocks", href: "/dashboard/super-admin/hostel-blocks", icon: "manageBlocks" },
   { id: "student-report", label: "View Student Report", href: "/dashboard/super-admin/reports/students", icon: "studentReport" },
   { id: "view-attendance", label: "View Attendance", href: "/dashboard/super-admin/reports/attendance", icon: "attendance" },
-  { id: "generate-report", label: "Generate Report", href: "/dashboard/super-admin/reports/wardens", icon: "generateReport" },
+  { id: "generate-report", label: "Generate Report", href: "/dashboard/super-admin/reports/generate", icon: "generateReport" },
 ];
 
 export interface SystemStatusItem {
