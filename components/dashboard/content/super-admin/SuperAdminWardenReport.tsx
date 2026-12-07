@@ -1,0 +1,292 @@
+// SuperAdminWardenReport.tsx — "Warden Report" page (Super Admin sidebar ->
+// Reports -> Warden Report): header + breadcrumb, 4 summary cards, Warden
+// Directory (search + Hostel Block / Status filters + reset), responsive
+// table / cards and pagination. Layout, cards, filters and states follow the
+// Student Report page (SuperAdminStudents.tsx).
+//
+// PHASE 1 — FRONTEND UI ONLY. No database, no API calls. The rows come from
+// PREVIEW_WARDENS in lib/super-admin-warden-report.ts: clearly-labelled sample
+// placeholders that exist only so the layout, filters, loading / empty / error
+// states and pagination can be reviewed. They are not database records, and a
+// notice on the page says so. Phase 2 replaces them with real MongoDB data.
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  UserX,
+  Users,
+} from "lucide-react";
+
+import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
+import { WardenReportFilters } from "@/components/dashboard/content/super-admin/warden-report/WardenReportFilters";
+import { WardenReportList } from "@/components/dashboard/content/super-admin/warden-report/WardenReportList";
+import {
+  DEFAULT_WARDEN_FILTERS,
+  PREVIEW_WARDENS,
+  WARDEN_PAGE_SIZE,
+  filterPreviewWardens,
+  getWardenStatus,
+  previewBlockOptions,
+  wardenFiltersAreActive,
+  type WardenPreviewState,
+  type WardenReportFilters as Filters,
+  type WardenReportRow,
+} from "@/lib/super-admin-warden-report";
+
+const NO_ROWS: WardenReportRow[] = [];
+
+const GLASS_BUTTON =
+  "sa-student-action-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
+  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 " +
+  "hover:border-primary/40 hover:bg-white hover:text-heading disabled:cursor-not-allowed disabled:opacity-50 " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+
+function ListSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading wardens" className="flex flex-col gap-2.5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div
+          key={i}
+          className="sa-student-action-btn flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/80 px-3.5 py-3 backdrop-blur-md"
+        >
+          <div className="hidden h-3.5 w-6 animate-pulse rounded bg-slate-200/60 md:block" />
+          <div className="h-9 w-9 shrink-0 animate-pulse rounded-xl bg-slate-200/70" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="h-3.5 w-40 max-w-full animate-pulse rounded bg-slate-200/70" />
+            <div className="h-3 w-56 max-w-full animate-pulse rounded bg-slate-200/50" />
+          </div>
+          <div className="hidden h-5 w-24 animate-pulse rounded-full bg-slate-200/60 md:block" />
+          <div className="hidden h-3.5 w-24 animate-pulse rounded bg-slate-200/50 lg:block" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StateMessage({
+  icon,
+  title,
+  description,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">{icon}</span>
+      <div>
+        <p className="text-[15px] font-semibold text-heading">{title}</p>
+        <p className="mt-1 max-w-sm text-[12.5px] font-medium text-heading/50">{description}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SuperAdminWardenReport({ previewState = "data" }: { previewState?: WardenPreviewState }) {
+  const [filters, setFilters] = useState<Filters>(DEFAULT_WARDEN_FILTERS);
+  const [page, setPage] = useState(1);
+
+  // Sample rows only (see the note at the top of this file).
+  const allRows = previewState === "empty" ? NO_ROWS : PREVIEW_WARDENS;
+  const blockOptions = useMemo(() => previewBlockOptions(allRows), [allRows]);
+  const filtered = useMemo(() => filterPreviewWardens(allRows, filters), [allRows, filters]);
+
+  const updateFilters = useCallback((patch: Partial<Filters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    setPage(1); // any filter change starts again from the first page
+  }, []);
+  const resetFilters = useCallback(() => {
+    setFilters(DEFAULT_WARDEN_FILTERS);
+    setPage(1);
+  }, []);
+
+  const active = wardenFiltersAreActive(filters);
+  const loading = previewState === "loading";
+  const failed = previewState === "error";
+  const ready = !loading && !failed;
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / WARDEN_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startOffset = (currentPage - 1) * WARDEN_PAGE_SIZE;
+  const pageRows = filtered.slice(startOffset, startOffset + WARDEN_PAGE_SIZE);
+  const rangeStart = total === 0 ? 0 : startOffset + 1;
+  const rangeEnd = Math.min(currentPage * WARDEN_PAGE_SIZE, total);
+
+  // Summary figures over ALL sample rows (not the filtered / visible ones).
+  const assigned = allRows.filter((w) => getWardenStatus(w) === "assigned").length;
+  const summary = {
+    total: allRows.length,
+    assigned,
+    unassigned: allRows.length - assigned,
+    blocks: new Set(allRows.map((w) => w.hostelBlock).filter(Boolean)).size,
+  };
+  const show = (value: number) => (ready ? value : "—");
+
+  const summaryCards = [
+    { id: "total", label: "Total Wardens", value: show(summary.total), caption: "registered accounts", Icon: Users },
+    { id: "assigned", label: "Assigned Wardens", value: show(summary.assigned), caption: "with a hostel block", Icon: UserCheck },
+    { id: "unassigned", label: "Unassigned Wardens", value: show(summary.unassigned), caption: "no block assigned", Icon: UserX },
+    { id: "blocks", label: "Hostel Blocks Covered", value: show(summary.blocks), caption: "blocks with a warden", Icon: Building2 },
+  ];
+
+  return (
+    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+      {/* Page header */}
+      <div>
+        <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Warden Report</h1>
+        <p className="mt-1 text-[13px] font-medium text-heading/55">View and manage hostel warden information.</p>
+        <nav aria-label="Breadcrumb" className="mt-1.5">
+          <ol className="flex items-center gap-1.5 text-[12.5px] font-medium text-heading/45">
+            <li>
+              <Link href="/dashboard/super-admin" className="transition-colors hover:text-primary">
+                Dashboard
+              </Link>
+            </li>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <li aria-current="page" className="text-heading/70">
+              Warden Report
+            </li>
+          </ol>
+        </nav>
+      </div>
+
+      {/* Temporary Phase 1 notice */}
+      <p
+        role="note"
+        className="flex items-start gap-2 rounded-xl border border-amber-200/70 bg-amber-50/60 px-3.5 py-2.5 text-[12px] font-medium text-amber-800"
+      >
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        Layout preview: the rows and figures on this page are sample placeholders, not database records. Live warden
+        data is connected in the next phase.
+      </p>
+
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
+        {summaryCards.map(({ id, label, value, caption, Icon }) => (
+          <div
+            key={id}
+            className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] sa-dashboard-card sa-dashboard-card--stat border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-white hover:shadow-xl xl:p-5"
+          >
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-primary/10 blur-xl transition-all duration-500 group-hover:scale-150 group-hover:bg-primary/15" />
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-heading/45 xl:text-[11.5px]">{label}</p>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Icon className="h-4 w-4" />
+              </span>
+            </div>
+            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
+            <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Warden Directory */}
+      <DashboardCard
+        title="Warden Directory"
+        subtitle={
+          ready
+            ? `Showing ${total} of ${summary.total} ${summary.total === 1 ? "warden" : "wardens"}`
+            : failed
+              ? "Unable to load wardens"
+              : "Loading wardens"
+        }
+        icon={<ShieldCheck className="h-[18px] w-[18px]" />}
+        className="sa-dashboard-card sa-dashboard-card--pearl"
+        bodyClassName="px-[15px] pb-4 pt-4 sm:px-[19px] sm:pb-5"
+      >
+        <div className="flex flex-col gap-4">
+          <WardenReportFilters
+            filters={filters}
+            blocks={blockOptions}
+            active={active}
+            onChange={updateFilters}
+            onReset={resetFilters}
+          />
+
+          <div aria-live="polite">
+            {loading ? (
+              <ListSkeleton />
+            ) : failed ? (
+              <StateMessage
+                icon={<AlertTriangle className="h-5 w-5" />}
+                title="Couldn't load wardens"
+                description="Something went wrong while loading the warden report. Please try again."
+              >
+                <Link href="/dashboard/super-admin/reports/wardens" className={GLASS_BUTTON}>
+                  Try again
+                </Link>
+              </StateMessage>
+            ) : summary.total === 0 ? (
+              <StateMessage
+                icon={<ShieldCheck className="h-5 w-5" />}
+                title="No wardens registered yet"
+                description="Warden accounts will appear here once they are created."
+              />
+            ) : total === 0 ? (
+              <StateMessage
+                icon={<Search className="h-5 w-5" />}
+                title="No wardens match your search"
+                description="Try a different name or email, or reset the filters."
+              >
+                {active && (
+                  <button type="button" onClick={resetFilters} className={GLASS_BUTTON}>
+                    Reset filters
+                  </button>
+                )}
+              </StateMessage>
+            ) : (
+              <div>
+                <WardenReportList wardens={pageRows} startIndex={startOffset + 1} />
+
+                <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
+                  <p className="text-[12.5px] font-medium text-heading/50">
+                    Showing {rangeStart}–{rangeEnd} of {total}
+                  </p>
+                  {totalPages > 1 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPage(Math.max(1, currentPage - 1))}
+                        disabled={currentPage <= 1}
+                        className={GLASS_BUTTON}
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        Previous
+                      </button>
+                      <span className="px-1 text-[12.5px] font-semibold text-heading/60">
+                        {currentPage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+                        disabled={currentPage >= totalPages}
+                        className={GLASS_BUTTON}
+                      >
+                        Next
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </DashboardCard>
+    </div>
+  );
+}
