@@ -24,13 +24,12 @@ import {
   classifyStudents,
   formatDateTime,
   formatSessionDate,
-  formatTime,
-  STATUS_LABEL,
   type AttendanceStatus,
   type RecordLite,
 } from "@/lib/attendance-report";
 import {
   buildBlockSummaries,
+  escapeRegex,
   getStudentCountsByRoom,
   listBlockNames,
 } from "@/lib/hostel-block-data";
@@ -65,7 +64,11 @@ export interface ReportQuery {
   department: string;
   year: string;
   status: string;
+  /** Free-text search (student / warden / room), "" = none. */
+  search: string;
   page: number;
+  /** Export mode: return every filtered row instead of one page. */
+  all: boolean;
 }
 
 /** A single attendance report never classifies more than this many sessions. */
@@ -85,19 +88,34 @@ function cleanList(values: unknown[]): string[] {
   ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
 }
 
-function pagination(total: number, page: number) {
+/** `all` (export mode) returns every filtered row in one go; otherwise one page. */
+type Paging = Pick<ReportQuery, "page" | "all">;
+
+/** Safety cap for a single export so one request can never load an unbounded table. */
+const EXPORT_MAX_ROWS = 50000;
+
+function pagination(total: number, q: Paging) {
+  if (q.all) return { total, page: 1, limit: Math.max(1, total), totalPages: 1 };
   return {
     total,
-    page,
+    page: q.page,
     limit: REPORT_PAGE_SIZE,
     totalPages: Math.max(1, Math.ceil(total / REPORT_PAGE_SIZE)),
   };
 }
 
-function slicePage<T>(items: T[], page: number): T[] {
-  const start = (page - 1) * REPORT_PAGE_SIZE;
+function slicePage<T>(items: T[], q: Paging): T[] {
+  if (q.all) return items;
+  const start = (q.page - 1) * REPORT_PAGE_SIZE;
   return items.slice(start, start + REPORT_PAGE_SIZE);
 }
+
+const dbSkip = (q: Paging) => (q.all ? 0 : (q.page - 1) * REPORT_PAGE_SIZE);
+const dbLimit = (q: Paging) => (q.all ? EXPORT_MAX_ROWS : REPORT_PAGE_SIZE);
+const capNote = (total: number, q: Paging): string[] =>
+  q.all && total > EXPORT_MAX_ROWS
+    ? [`Only the first ${nf(EXPORT_MAX_ROWS)} of ${nf(total)} rows are included. Narrow the filters to export the rest.`]
+    : [];
 
 function categoryOf(type: ReportCategoryId) {
   const category = REPORT_CATEGORIES.find((c) => c.id === type);
@@ -120,6 +138,7 @@ function appliedFilters(
     }
     out.push({ label: FILTER_LABELS[key], value });
   }
+  if (q.search && type !== "overall") out.push({ label: "Search", value: q.search });
   return out;
 }
 
@@ -182,6 +201,10 @@ async function loadAttendanceRange(q: ReportQuery): Promise<AttendanceRangeResul
   }
   const studentFilter: Record<string, unknown> = { role: "student" };
   if (q.block !== "all") studentFilter.hostelBlock = q.block;
+  if (q.search) {
+    const pattern = new RegExp(escapeRegex(q.search), "i");
+    studentFilter.$or = [{ fullName: pattern }, { registerNumber: pattern }];
+  }
 
   const [totalSessions, sessionDocs, studentDocs] = await Promise.all([
     AttendanceSession.countDocuments(sessionFilter),
@@ -302,20 +325,33 @@ function rangeNote(range: AttendanceRangeResult): string[] {
 
 async function buildAttendanceReport(q: ReportQuery): Promise<ReportResponse> {
   const range = await loadAttendanceRange(q);
-  const filtered =
-    q.status === "all" ? range.entries : range.entries.filter((e) => e.status === q.status);
 
-  const rows = slicePage(filtered, q.page).map((e) => {
-    const session = range.sessions[e.sessionIndex];
-    const student = range.students[e.studentIndex];
+  // Student-wise view: one row per student, counting the sessions they were
+  // expected at (same classification as the summary, so the rows add up to it).
+  const perStudent = new Map<number, { present: number; late: number; absent: number }>();
+  for (const e of range.entries) {
+    const row = perStudent.get(e.studentIndex) ?? { present: 0, late: 0, absent: 0 };
+    row[e.status] += 1;
+    perStudent.set(e.studentIndex, row);
+  }
+  const studentRows = Array.from(perStudent.entries())
+    .sort((a, b) => a[0] - b[0]) // students are already in name order
+    // Status filter: students with at least one entry of that status in the period.
+    .filter(([, c]) => q.status === "all" || c[q.status as AttendanceStatus] > 0);
+
+  const rows = slicePage(studentRows, q).map(([studentIndex, c]) => {
+    const student = range.students[studentIndex];
+    const expected = c.present + c.late + c.absent;
     return {
-      date: session ? formatSessionDate(session.date) : null,
-      session: session ? formatTime(session.createdAt.toISOString()) : null,
       student: student?.fullName ?? null,
       registerNumber: student?.registerNumber || null,
       block: student?.hostelBlock || null,
       room: student?.roomNumber || null,
-      status: STATUS_LABEL[e.status],
+      expected,
+      present: c.present,
+      late: c.late,
+      absent: c.absent,
+      attendance: pct(attendancePercentage(c.present + c.late, expected)),
     } satisfies Record<string, ReportCell>;
   });
 
@@ -323,18 +359,21 @@ async function buildAttendanceReport(q: ReportQuery): Promise<ReportResponse> {
     ...base("attendance", q, { present: "Present", late: "Late", absent: "Absent" }),
     summary: attendanceSummary(range),
     table: {
+      title: "Student-wise Attendance",
       columns: [
-        { key: "date", label: "Date" },
-        { key: "session", label: "Session Time" },
         { key: "student", label: "Student" },
         { key: "registerNumber", label: "Register No." },
         { key: "block", label: "Block" },
         { key: "room", label: "Room" },
-        { key: "status", label: "Status", kind: "status" },
+        { key: "expected", label: "Sessions", align: "right" },
+        { key: "present", label: "Present", align: "right" },
+        { key: "late", label: "Late", align: "right" },
+        { key: "absent", label: "Absent", align: "right" },
+        { key: "attendance", label: "Attendance", align: "right", format: "percent" },
       ],
       rows,
     },
-    pagination: pagination(filtered.length, q.page),
+    pagination: pagination(studentRows.length, q),
     notes: rangeNote(range),
     isEmpty: range.entries.length === 0,
   };
@@ -348,6 +387,10 @@ async function buildStudentReport(q: ReportQuery): Promise<ReportResponse> {
   if (q.year !== "all") and.push({ year: q.year });
   if (q.block !== "all") and.push({ hostelBlock: q.block });
   if (q.status === "inactive") and.push(MATCH_NOBODY);
+  if (q.search) {
+    const pattern = new RegExp(escapeRegex(q.search), "i");
+    and.push({ $or: [{ fullName: pattern }, { registerNumber: pattern }, { email: pattern }] });
+  }
   const filter = { $and: and };
 
   const [total, allocated, docs] = await Promise.all([
@@ -356,8 +399,8 @@ async function buildStudentReport(q: ReportQuery): Promise<ReportResponse> {
     User.find(filter)
       .select("fullName registerNumber department year hostelBlock roomNumber")
       .sort({ fullName: 1, _id: 1 })
-      .skip((q.page - 1) * REPORT_PAGE_SIZE)
-      .limit(REPORT_PAGE_SIZE)
+      .skip(dbSkip(q))
+      .limit(dbLimit(q))
       .lean(),
   ]);
 
@@ -406,12 +449,12 @@ async function buildStudentReport(q: ReportQuery): Promise<ReportResponse> {
         { key: "year", label: "Year" },
         { key: "block", label: "Block" },
         { key: "room", label: "Room" },
-        { key: "attendance", label: "Attendance", align: "right" },
+        { key: "attendance", label: "Attendance", align: "right", format: "percent" },
       ],
       rows,
     },
-    pagination: pagination(total, q.page),
-    notes: [],
+    pagination: pagination(total, q),
+    notes: capNote(total, q),
     isEmpty: total === 0,
   };
 }
@@ -436,15 +479,38 @@ async function loadRooms(): Promise<RoomRow[]> {
 }
 
 async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
-  const [allRooms, blockNames, counts] = await Promise.all([
+  const [allRooms, blockNames, counts, occupantDocs] = await Promise.all([
     loadRooms(),
     listBlockNames(),
     getStudentCountsByRoom(),
+    // Who is allocated where: the same User.roomNumber rule the occupancy uses.
+    User.find({ role: "student", ...HAS_ROOM })
+      .select("fullName registerNumber roomNumber")
+      .sort({ fullName: 1, _id: 1 })
+      .lean(),
   ]);
+
+  const occupantsByRoom = new Map<string, { name: string; reg: string }[]>();
+  for (const u of occupantDocs) {
+    const key = (u.roomNumber ?? "").trim();
+    const list = occupantsByRoom.get(key) ?? [];
+    list.push({ name: u.fullName, reg: u.registerNumber?.trim() ?? "" });
+    occupantsByRoom.set(key, list);
+  }
+  const needle = q.search.toLowerCase();
 
   const rooms = allRooms
     .filter((r) => q.block === "all" || r.hostelBlock === q.block)
     .filter((r) => q.status === "all" || getRoomStatus(r) === q.status)
+    .filter(
+      (r) =>
+        !needle ||
+        r.roomNumber.toLowerCase().includes(needle) ||
+        r.hostelBlock.toLowerCase().includes(needle) ||
+        (occupantsByRoom.get(r.roomNumber) ?? []).some(
+          (o) => o.name.toLowerCase().includes(needle) || o.reg.toLowerCase().includes(needle)
+        )
+    )
     .sort(
       (a, b) =>
         a.hostelBlock.localeCompare(b.hostelBlock, undefined, { numeric: true, sensitivity: "base" }) ||
@@ -452,7 +518,8 @@ async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
     );
 
   const totals = summarizeRooms(rooms);
-  const unfiltered = q.block === "all" && q.status === "all";
+  const unfiltered = q.block === "all" && q.status === "all" && !q.search;
+  const occupiedRooms = rooms.filter((r) => r.occupied > 0).length;
   const blockCount = unfiltered ? blockNames.length : new Set(rooms.map((r) => r.hostelBlock)).size;
 
   const notes: string[] = [];
@@ -469,7 +536,7 @@ async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
     }
   }
 
-  const rows = slicePage(rooms, q.page).map((r) => ({
+  const rows = slicePage(rooms, q).map((r) => ({
     room: r.roomNumber,
     block: r.hostelBlock,
     capacity: r.capacity,
@@ -477,6 +544,10 @@ async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
     available: Math.max(0, r.capacity - r.occupied),
     occupancy: pct(getOccupancyPercent(r)),
     status: ROOM_STATUS_LABEL[getRoomStatus(r)],
+    students:
+      (occupantsByRoom.get(r.roomNumber) ?? [])
+        .map((o) => (o.reg ? `${o.name} (${o.reg})` : o.name))
+        .join(", ") || null,
   }));
 
   return {
@@ -484,6 +555,8 @@ async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
     summary: [
       { id: "blocks", label: "Hostel Blocks", value: nf(blockCount) },
       { id: "rooms", label: "Total Rooms", value: nf(totals.totalRooms) },
+      { id: "occupied-rooms", label: "Occupied Rooms", value: nf(occupiedRooms), caption: "at least one student" },
+      { id: "available-rooms", label: "Available Rooms", value: nf(totals.totalRooms - occupiedRooms), caption: "no students" },
       { id: "capacity", label: "Total Capacity", value: nf(totals.totalCapacity), caption: "beds" },
       { id: "occupied", label: "Occupied Beds", value: nf(totals.occupiedBeds) },
       { id: "available", label: "Available Beds", value: nf(totals.availableBeds) },
@@ -501,12 +574,13 @@ async function buildHostelRoomReport(q: ReportQuery): Promise<ReportResponse> {
         { key: "capacity", label: "Capacity", align: "right" },
         { key: "occupied", label: "Occupied", align: "right" },
         { key: "available", label: "Available", align: "right" },
-        { key: "occupancy", label: "Occupancy", align: "right" },
+        { key: "occupancy", label: "Occupancy", align: "right", format: "percent" },
         { key: "status", label: "Status", kind: "status" },
+        { key: "students", label: "Allocated Students" },
       ],
       rows,
     },
-    pagination: pagination(rooms.length, q.page),
+    pagination: pagination(rooms.length, q),
     notes,
     isEmpty: rooms.length === 0,
   };
@@ -518,6 +592,10 @@ async function buildWardenReport(q: ReportQuery): Promise<ReportResponse> {
   const and: Record<string, unknown>[] = [{ role: "warden" }];
   if (q.block !== "all") and.push({ hostelBlock: q.block });
   if (q.status === "inactive") and.push(MATCH_NOBODY);
+  if (q.search) {
+    const pattern = new RegExp(escapeRegex(q.search), "i");
+    and.push({ $or: [{ fullName: pattern }, { email: pattern }] });
+  }
   const filter = { $and: and };
 
   const [total, docs, wardenBlocks, blockNames] = await Promise.all([
@@ -525,8 +603,8 @@ async function buildWardenReport(q: ReportQuery): Promise<ReportResponse> {
     User.find(filter)
       .select("fullName email phone hostelBlock createdAt")
       .sort({ fullName: 1, _id: 1 })
-      .skip((q.page - 1) * REPORT_PAGE_SIZE)
-      .limit(REPORT_PAGE_SIZE)
+      .skip(dbSkip(q))
+      .limit(dbLimit(q))
       .lean(),
     User.distinct("hostelBlock", filter),
     listBlockNames(),
@@ -567,12 +645,12 @@ async function buildWardenReport(q: ReportQuery): Promise<ReportResponse> {
         { key: "phone", label: "Phone" },
         { key: "block", label: "Assigned Block" },
         { key: "status", label: "Status", kind: "status" },
-        { key: "joined", label: "Joined" },
+        { key: "joined", label: "Joined", format: "date" },
       ],
       rows,
     },
-    pagination: pagination(total, q.page),
-    notes: [],
+    pagination: pagination(total, q),
+    notes: capNote(total, q),
     isEmpty: total === 0,
   };
 }
@@ -583,7 +661,7 @@ async function buildOverallReport(q: ReportQuery): Promise<ReportResponse> {
   const [blocks, range, totalStudents, allocatedStudents, totalWardens, studentsByBlock] =
     await Promise.all([
       buildBlockSummaries(),
-      loadAttendanceRange({ ...q, block: "all", status: "all" }),
+      loadAttendanceRange({ ...q, block: "all", status: "all", search: "" }),
       User.countDocuments({ role: "student" }),
       User.countDocuments({ role: "student", ...HAS_ROOM }),
       User.countDocuments({ role: "warden" }),
@@ -672,11 +750,11 @@ async function buildOverallReport(q: ReportQuery): Promise<ReportResponse> {
         { key: "rooms", label: "Rooms", align: "right" },
         { key: "capacity", label: "Capacity", align: "right" },
         { key: "occupied", label: "Occupied", align: "right" },
-        { key: "occupancy", label: "Occupancy", align: "right" },
+        { key: "occupancy", label: "Occupancy", align: "right", format: "percent" },
       ],
       rows,
     },
-    pagination: pagination(rows.length, 1),
+    pagination: pagination(rows.length, { page: 1, all: true }),
     notes,
     isEmpty:
       totalStudents === 0 && totalWardens === 0 && blocks.length === 0 && range.sessions.length === 0,

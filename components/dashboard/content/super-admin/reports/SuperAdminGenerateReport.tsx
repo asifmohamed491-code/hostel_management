@@ -1,14 +1,22 @@
 // SuperAdminGenerateReport.tsx — "Generate Report" page (Super Admin dashboard
 // -> Quick Actions -> Generate Report).
 //
-// PHASE 2 — connected to MongoDB. Filter options and the report preview come
-// from GET /api/super-admin/reports (Super Admin only; see
-// app/api/super-admin/reports/route.ts). Layout and styling are unchanged from
-// Phase 1. The export buttons stay disabled until the PDF / Excel / CSV /
-// Print phases.
+// Fully dynamic: every report is loaded from MongoDB through
+// GET /api/super-admin/reports (Super Admin only; see
+// app/api/super-admin/reports/route.ts). Choosing a report type, changing a
+// filter, searching, paging or pressing Preview Report loads the matching
+// data; nothing on this page is hardcoded. Layout and styling are unchanged
+// from Phase 1.
+//
+// Export: Download PDF / Export Excel / Export CSV / Print re-fetch the report
+// that is currently shown with all=1 (every filtered row, not just the visible
+// page) and build the file from that response (lib/report-export.ts). They are
+// enabled only while the preview on screen matches the selected report and
+// filters, so a stale or half-loaded report can never be exported.
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -22,15 +30,20 @@ import {
   FileSpreadsheet,
   FileText,
   GraduationCap,
+  Loader2,
   Printer,
   RotateCcw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Table2,
+  X,
 } from "lucide-react";
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
+import { ReportPrintLayout } from "@/components/dashboard/content/super-admin/reports/ReportPrintLayout";
 import { cn } from "@/lib/cn";
+import { buildPdf, csvBlob, downloadBlob, reportFileName, xlsxBlob } from "@/lib/report-export";
 import {
   DEFAULT_REPORT_FILTERS,
   FILTER_LABELS,
@@ -115,6 +128,13 @@ function SelectField({
     </Field>
   );
 }
+
+const SEARCH_PLACEHOLDER: Partial<Record<ReportCategoryId, string>> = {
+  attendance: "Search by student name or register number",
+  students: "Search by name, register number or email",
+  "hostel-rooms": "Search by room, block or student",
+  wardens: "Search by warden name or email",
+};
 
 const ALL_OPTION: SelectOption = { value: "all", label: "All" };
 const toOptions = (values: string[]): SelectOption[] => [
@@ -248,7 +268,7 @@ function ReportBody({
         <StateMessage
           icon={<FileBarChart className="h-5 w-5" />}
           title="No data found"
-          description="There are no records in the database for the selected report and filters. Try changing or resetting the filters."
+          description="There are no records in the database for this report with the current filters and search. Try changing or resetting them."
         />
       ) : (
         <div className={cn("flex flex-col gap-4 transition-opacity duration-200", isFetching && "opacity-60")}>
@@ -304,7 +324,7 @@ function ReportBody({
                     {table.rows.length === 0 ? (
                       <tr>
                         <td colSpan={table.columns.length} className="px-3.5 py-8 text-center font-medium text-heading/50">
-                          No rows match the selected filters.
+                          No rows match the current filters or search.
                         </td>
                       </tr>
                     ) : (
@@ -377,25 +397,50 @@ function ReportBody({
   );
 }
 
-const EXPORT_BUTTONS = [
-  { id: "pdf", label: "Download PDF", Icon: FileText },
-  { id: "excel", label: "Export Excel", Icon: FileSpreadsheet },
-  { id: "csv", label: "Export CSV", Icon: Table2 },
-  { id: "print", label: "Print", Icon: Printer },
+/** Query string for the report API (the same one the preview and the exports use). */
+function buildReportParams(
+  type: ReportCategoryId,
+  filterKeys: ReportFilterKey[],
+  filters: ReportFilterValues,
+  search: string,
+  extra: { page?: number; all?: boolean } = {}
+): URLSearchParams {
+  const params = new URLSearchParams({ type });
+  for (const key of filterKeys) {
+    const value = filters[key];
+    if (value && value !== "all") params.set(key, value);
+  }
+  if (type !== "overall" && search) params.set("search", search);
+  if (extra.all) params.set("all", "1");
+  else params.set("page", String(extra.page ?? 1));
+  return params;
+}
+
+type ExportAction = "pdf" | "xlsx" | "csv" | "print";
+
+const EXPORT_BUTTONS: { id: ExportAction; label: string; busyLabel: string; Icon: typeof FileText }[] = [
+  { id: "pdf", label: "Download PDF", busyLabel: "Preparing PDF…", Icon: FileText },
+  { id: "xlsx", label: "Export Excel", busyLabel: "Preparing Excel…", Icon: FileSpreadsheet },
+  { id: "csv", label: "Export CSV", busyLabel: "Preparing CSV…", Icon: Table2 },
+  { id: "print", label: "Print", busyLabel: "Preparing print…", Icon: Printer },
 ];
 
 export function SuperAdminGenerateReport() {
   const [categoryId, setCategoryId] = useState<ReportCategoryId>("attendance");
   const [filters, setFilters] = useState<ReportFilterValues>(DEFAULT_REPORT_FILTERS);
   const [options, setOptions] = useState<ReportOptions | null>(null);
-  // `applied` is the snapshot of report + filters the preview was requested
-  // with, so paging never picks up filter edits that were not previewed yet.
-  const [applied, setApplied] = useState<{ type: ReportCategoryId; filters: ReportFilterValues } | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState(""); // debounced copy that is sent to the API
   const [page, setPage] = useState(1);
   const [report, setReport] = useState<ReportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [loadedKey, setLoadedKey] = useState(""); // query the on-screen report was loaded with
+  const [exporting, setExporting] = useState<ExportAction | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [printData, setPrintData] = useState<ReportResponse | null>(null);
+  const selectionRef = useRef("");
 
   // Dropdown options (blocks / departments / years) from MongoDB. If this
   // fails the dropdowns simply stay at "All"; previews still work.
@@ -414,21 +459,50 @@ export function SuperAdminGenerateReport() {
     return () => controller.abort();
   }, []);
 
-  // Load the preview whenever a preview is requested, the page changes, or Try again is pressed.
+  const category = useMemo(
+    () => REPORT_CATEGORIES.find((c) => c.id === categoryId) ?? (REPORT_CATEGORIES[0] as ReportCategory),
+    [categoryId]
+  );
+
+  const dateRangeInvalid =
+    category.filters.includes("dateFrom") &&
+    category.filters.includes("dateTo") &&
+    !!filters.dateFrom &&
+    !!filters.dateTo &&
+    filters.dateFrom > filters.dateTo;
+
+  const supportsSearch = categoryId !== "overall";
+  // Identity of the selected report + filters + search (page excluded).
+  const queryKey = useMemo(
+    () => buildReportParams(categoryId, category.filters, filters, search, { page: 1 }).toString(),
+    [categoryId, category, filters, search]
+  );
   useEffect(() => {
-    if (!applied) return;
+    selectionRef.current = queryKey;
+  }, [queryKey]);
+
+  // Search is sent to the API after a short pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  // Load the report whenever the report type, a filter, the search text, the
+  // page or the reload key changes. Each run aborts the previous request, so a
+  // slow response for an earlier selection can never overwrite a newer one.
+  useEffect(() => {
+    if (dateRangeInvalid) return;
     const controller = new AbortController();
-    const cat = REPORT_CATEGORIES.find((c) => c.id === applied.type);
 
     async function load() {
       setIsFetching(true);
       setError(null);
       try {
-        const params = new URLSearchParams({ type: applied!.type, page: String(page) });
-        for (const key of cat?.filters ?? []) {
-          const value = applied!.filters[key];
-          if (value && value !== "all") params.set(key, value);
-        }
+        const params = buildReportParams(categoryId, category.filters, filters, search, { page });
+
         const res = await fetch(`/api/super-admin/reports?${params.toString()}`, {
           credentials: "include",
           cache: "no-store",
@@ -442,6 +516,7 @@ export function SuperAdminGenerateReport() {
           );
         }
         setReport(body as ReportResponse);
+        setLoadedKey(queryKey);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Unable to load the report. Please try again.");
@@ -452,53 +527,124 @@ export function SuperAdminGenerateReport() {
 
     void load();
     return () => controller.abort();
-  }, [applied, page, reloadKey]);
+  }, [categoryId, category, filters, search, page, reloadKey, dateRangeInvalid, queryKey]);
 
-  const clearPreview = useCallback(() => {
-    setApplied(null);
-    setReport(null);
-    setError(null);
-    setIsFetching(false);
-    setPage(1);
-  }, []);
+  // Only ever show a report that belongs to the selected type.
+  const visibleReport = report && report.type === categoryId ? report : null;
+  const busy = isFetching && !dateRangeInvalid;
 
-  function requestPreview() {
-    setReport(null);
-    setPage(1);
-    setApplied({ type: categoryId, filters });
-    setReloadKey((k) => k + 1);
+  // Exports are available only when the report on screen is exactly the
+  // selected report with the selected filters and search (nothing stale,
+  // loading, failed or still being typed).
+  const exportDisabledReason: string | null = dateRangeInvalid
+    ? "Fix the date range first"
+    : !visibleReport || busy || error || loadedKey !== queryKey || searchInput.trim() !== search
+      ? "Wait for the report to finish loading"
+      : visibleReport.isEmpty
+        ? "There is no data to export"
+        : exporting
+          ? "An export is already in progress"
+          : null;
+
+  async function runExport(action: ExportAction) {
+    if (exportDisabledReason) return;
+    const startKey = queryKey;
+    const startType = categoryId;
+    setExporting(action);
+    setExportError(null);
+    try {
+      // Every filtered row (not only the visible page), straight from the API.
+      const params = buildReportParams(categoryId, category.filters, filters, search, { all: true });
+      const res = await fetch(`/api/super-admin/reports?${params.toString()}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(
+          (body && typeof body.message === "string" && body.message) || "Unable to load the report for export."
+        );
+      }
+      const full = body as ReportResponse;
+      if (full.type !== startType || selectionRef.current !== startKey) {
+        throw new Error("The selected report or filters changed while preparing the export. Please try again.");
+      }
+
+      if (action === "print") {
+        setPrintData(full); // printing is started (and finished) by the effect below
+        return;
+      }
+      if (action === "csv") downloadBlob(csvBlob(full), reportFileName(full.type, "csv"));
+      else if (action === "xlsx") downloadBlob(await xlsxBlob(full), reportFileName(full.type, "xlsx"));
+      else downloadBlob(await buildPdf(full), reportFileName(full.type, "pdf"));
+      setExporting(null);
+    } catch (err) {
+      setExporting(null);
+      setExportError(err instanceof Error ? err.message : "The export failed. Please try again.");
+    }
   }
 
-  const category = useMemo(
-    () => REPORT_CATEGORIES.find((c) => c.id === categoryId) ?? (REPORT_CATEGORIES[0] as ReportCategory),
-    [categoryId]
-  );
+  // Print: the layout is mounted into <body> (see the portal below); once it has
+  // been laid out, open the browser's print dialog and remove the layout again
+  // as soon as the dialog closes, which restores the normal dashboard.
+  useEffect(() => {
+    if (!printData) return;
+    const finish = () => {
+      setPrintData(null);
+      setExporting(null);
+    };
+    window.addEventListener("afterprint", finish, { once: true });
+    const frame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        try {
+          window.print();
+        } catch {
+          setExportError("Printing is not available in this browser.");
+          finish();
+        }
+      })
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("afterprint", finish);
+    };
+  }, [printData]);
 
-  const dateRangeInvalid =
-    category.filters.includes("dateFrom") &&
-    category.filters.includes("dateTo") &&
-    !!filters.dateFrom &&
-    !!filters.dateTo &&
-    filters.dateFrom > filters.dateTo;
-
-  const filtersChanged = (Object.keys(DEFAULT_REPORT_FILTERS) as ReportFilterKey[]).some(
-    (key) => filters[key] !== DEFAULT_REPORT_FILTERS[key]
-  );
+  const filtersChanged =
+    searchInput !== "" ||
+    (Object.keys(DEFAULT_REPORT_FILTERS) as ReportFilterKey[]).some(
+      (key) => filters[key] !== DEFAULT_REPORT_FILTERS[key]
+    );
 
   function updateFilter(key: ReportFilterKey, value: string) {
     setFilters((current) => ({ ...current, [key]: value }));
-    clearPreview();
+    setPage(1);
   }
 
   function selectCategory(id: ReportCategoryId) {
+    if (id === categoryId) return;
     setCategoryId(id);
     setFilters(DEFAULT_REPORT_FILTERS); // each report has its own filter set
-    clearPreview();
+    setSearchInput("");
+    setSearch("");
+    setPage(1);
+    setReport(null); // never show the previous report type's data
+    setError(null);
+    setExportError(null);
   }
 
+  // Reset clears every filter and the search, and loads the default report.
   function resetFilters() {
     setFilters(DEFAULT_REPORT_FILTERS);
-    clearPreview();
+    setSearchInput("");
+    setSearch("");
+    setPage(1);
+  }
+
+  // Preview Report always reloads the report with the current filters.
+  function requestPreview() {
+    setPage(1);
+    setReloadKey((k) => k + 1);
   }
 
   function renderFilter(key: ReportFilterKey) {
@@ -611,6 +757,31 @@ export function SuperAdminGenerateReport() {
         bodyClassName="px-[15px] pb-4 pt-4 sm:px-[19px] sm:pb-5"
       >
         <div className="flex flex-col gap-4">
+          {supportsSearch && (
+            <label className="relative block w-full">
+              <span className="sr-only">Search the report</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-heading/40" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={SEARCH_PLACEHOLDER[categoryId] ?? "Search"}
+                maxLength={80}
+                className="sa-student-action-btn w-full rounded-xl border border-slate-200/80 bg-white/80 py-2.5 pl-9 pr-9 text-[12px] font-medium text-heading backdrop-blur-md placeholder:text-heading/40 sm:text-[13px] focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/30 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-heading/40 transition-colors hover:bg-primary/10 hover:text-primary"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+          )}
+
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
             {category.filters.map(renderFilter)}
           </div>
@@ -629,7 +800,7 @@ export function SuperAdminGenerateReport() {
               <button
                 type="button"
                 onClick={requestPreview}
-                disabled={dateRangeInvalid || isFetching}
+                disabled={dateRangeInvalid || busy}
                 className={PRIMARY_BUTTON}
               >
                 <Eye className="h-3.5 w-3.5" />
@@ -642,20 +813,45 @@ export function SuperAdminGenerateReport() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {EXPORT_BUTTONS.map(({ id, label, Icon }) => (
+              {EXPORT_BUTTONS.map(({ id, label, busyLabel, Icon }) => (
                 <button
                   key={id}
                   type="button"
-                  disabled
-                  title="Export is added in a later phase"
+                  onClick={() => void runExport(id)}
+                  disabled={exportDisabledReason !== null}
+                  aria-busy={exporting === id}
+                  title={exportDisabledReason ?? `${label} — includes every filtered record`}
                   className={GLASS_BUTTON}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
+                  {exporting === id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Icon className="h-3.5 w-3.5" />
+                  )}
+                  {exporting === id ? busyLabel : label}
                 </button>
               ))}
             </div>
           </div>
+
+          <div role="status" aria-live="polite" className="sr-only">
+            {exporting ? "Preparing the full report…" : ""}
+          </div>
+          {exportError && (
+            <p
+              role="alert"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200/70 bg-red-50/70 px-3.5 py-2.5 text-[12.5px] font-medium text-red-600"
+            >
+              {exportError}
+              <button
+                type="button"
+                onClick={() => setExportError(null)}
+                className="font-semibold underline underline-offset-2"
+              >
+                Dismiss
+              </button>
+            </p>
+          )}
         </div>
       </DashboardCard>
 
@@ -668,15 +864,15 @@ export function SuperAdminGenerateReport() {
         bodyClassName="px-[15px] pb-4 pt-4 sm:px-[19px] sm:pb-5"
       >
         <div aria-live="polite">
-          {!applied ? (
+          {dateRangeInvalid ? (
             <StateMessage
-              icon={<FileBarChart className="h-5 w-5" />}
-              title="No report previewed yet"
-              description="Choose a report type, set the filters and select Preview Report."
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="Check the date range"
+              description="The From Date must be on or before the To Date before the report can load."
             />
-          ) : !report && !error ? (
+          ) : !visibleReport && !error ? (
             <PreviewSkeleton />
-          ) : !report && error ? (
+          ) : !visibleReport && error ? (
             <StateMessage
               icon={<AlertTriangle className="h-5 w-5" />}
               title="Couldn't load the report"
@@ -686,11 +882,11 @@ export function SuperAdminGenerateReport() {
                 Try again
               </button>
             </StateMessage>
-          ) : report ? (
+          ) : visibleReport ? (
             <ReportBody
-              report={report}
+              report={visibleReport}
               error={error}
-              isFetching={isFetching}
+              isFetching={busy}
               page={page}
               onPage={setPage}
               onRetry={() => setReloadKey((k) => k + 1)}
@@ -698,6 +894,8 @@ export function SuperAdminGenerateReport() {
           ) : null}
         </div>
       </DashboardCard>
+
+      {printData && typeof document !== "undefined" && createPortal(<ReportPrintLayout report={printData} />, document.body)}
     </div>
   );
 }

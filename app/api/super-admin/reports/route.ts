@@ -7,8 +7,9 @@
 //
 //   ?type=options                         → { blocks, departments, years } for the filter dropdowns
 //   ?type=attendance|students|hostel-rooms|wardens|overall
-//     &dateFrom=YYYY-MM-DD &dateTo=YYYY-MM-DD &block= &department= &year= &status= &page=
+//     &dateFrom=YYYY-MM-DD &dateTo=YYYY-MM-DD &block= &department= &year= &status= &search= &page= &all=1
 //                                         → ReportResponse (see lib/super-admin-reports.ts)
+//   all=1 (export mode) returns every filtered row in one response instead of one page
 //
 // All figures are calculated from MongoDB on every request by
 // lib/super-admin-report-data.ts, which reuses the existing models and the
@@ -45,6 +46,8 @@ const querySchema = z
     department: text(80).default("all"),
     year: text(40).default("all"),
     status: text(20).default("all"),
+    search: text(80).default(""),
+    all: z.enum(["1", "true"]).optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
   })
   .refine((q) => !q.dateFrom || !q.dateTo || q.dateFrom <= q.dateTo, {
@@ -72,6 +75,8 @@ export async function GET(request: NextRequest) {
       department: params.get("department") || undefined,
       year: params.get("year") || undefined,
       status: params.get("status") || undefined,
+      search: params.get("search") || undefined,
+      all: params.get("all") || undefined,
       page: params.get("page") ?? undefined,
     });
     if (!parsed.success) {
@@ -80,7 +85,7 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
     }
-    const { type, ...query } = parsed.data;
+    const { type, all, ...query } = parsed.data;
 
     // The status filter's allowed values depend on the report.
     const allowed = STATUS_OPTIONS[type as ReportCategoryId];
@@ -89,7 +94,7 @@ export async function GET(request: NextRequest) {
     }
 
     await connectToDatabase();
-    return NextResponse.json(await buildReport(type, query as ReportQuery), { status: 200 });
+    return NextResponse.json(await buildReport(type, { ...query, all: Boolean(all) } as ReportQuery), { status: 200 });
   } catch (error) {
     console.error("Generate report error:", error);
     return NextResponse.json(

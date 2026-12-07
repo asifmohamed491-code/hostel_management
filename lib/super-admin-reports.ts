@@ -140,6 +140,8 @@ export interface ReportColumn {
   align?: "left" | "right";
   /** "status" cells are rendered as a coloured badge. */
   kind?: "text" | "status";
+  /** How a cell's display string should be typed in exports ("85%" -> 0.85, "02 Jan 2026" -> a date). */
+  format?: "percent" | "date";
 }
 
 export type ReportCell = string | number | null;
