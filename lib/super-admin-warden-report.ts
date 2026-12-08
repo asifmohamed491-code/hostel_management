@@ -66,3 +66,11 @@ export const WARDEN_PAGE_SIZE = 10;
 export function wardenFiltersAreActive(f: WardenReportFilters): boolean {
   return f.query.trim() !== "" || f.block !== "all" || f.status !== "all";
 }
+export function getWardenStatus(
+  warden: Pick<WardenReportRow, "hostelBlock"> & { status?: WardenAssignmentStatus }
+): WardenAssignmentStatus {
+  if (warden.status) return warden.status;
+  return warden.hostelBlock && warden.hostelBlock.trim() !== ""
+    ? "assigned"
+    : "unassigned";
+}

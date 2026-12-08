@@ -4,21 +4,20 @@
 // table / cards and pagination. Layout, cards, filters and states follow the
 // Student Report page (SuperAdminStudents.tsx).
 //
-// PHASE 1 — FRONTEND UI ONLY. No database, no API calls. The rows come from
-// PREVIEW_WARDENS in lib/super-admin-warden-report.ts: clearly-labelled sample
-// placeholders that exist only so the layout, filters, loading / empty / error
-// states and pagination can be reviewed. They are not database records, and a
-// notice on the page says so. Phase 2 replaces them with real MongoDB data.
+// Connected to MongoDB: the summary cards, the Hostel Block options, the
+// search, the Hostel Block / Status filters and the pagination all come from
+// GET /api/super-admin/warden-report (Super Admin only). Choosing a filter,
+// typing in the search box (debounced), changing the page or pressing Try again
+// loads the matching data; nothing on this page is hardcoded.
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   Building2,
   ChevronLeft,
   ChevronRight,
-  Info,
   Search,
   ShieldCheck,
   UserCheck,
@@ -31,18 +30,11 @@ import { WardenReportFilters } from "@/components/dashboard/content/super-admin/
 import { WardenReportList } from "@/components/dashboard/content/super-admin/warden-report/WardenReportList";
 import {
   DEFAULT_WARDEN_FILTERS,
-  PREVIEW_WARDENS,
   WARDEN_PAGE_SIZE,
-  filterPreviewWardens,
-  getWardenStatus,
-  previewBlockOptions,
   wardenFiltersAreActive,
-  type WardenPreviewState,
   type WardenReportFilters as Filters,
-  type WardenReportRow,
+  type WardenReportResponse,
 } from "@/lib/super-admin-warden-report";
-
-const NO_ROWS: WardenReportRow[] = [];
 
 const GLASS_BUTTON =
   "sa-student-action-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
@@ -95,44 +87,98 @@ function StateMessage({
   );
 }
 
-export function SuperAdminWardenReport({ previewState = "data" }: { previewState?: WardenPreviewState }) {
+export function SuperAdminWardenReport() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_WARDEN_FILTERS);
+  const [search, setSearch] = useState(""); // debounced copy of filters.query that is sent to the API
   const [page, setPage] = useState(1);
+  const [data, setData] = useState<WardenReportResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Sample rows only (see the note at the top of this file).
-  const allRows = previewState === "empty" ? NO_ROWS : PREVIEW_WARDENS;
-  const blockOptions = useMemo(() => previewBlockOptions(allRows), [allRows]);
-  const filtered = useMemo(() => filterPreviewWardens(allRows, filters), [allRows, filters]);
+  // The search text is sent to the API after a short pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(filters.query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filters.query]);
+
+  // Load whenever the search, a filter, the page or the reload key changes. Each
+  // run aborts the previous request, so a slow older response can never
+  // overwrite a newer one.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function load() {
+      setIsFetching(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: String(WARDEN_PAGE_SIZE) });
+        if (search) params.set("query", search);
+        if (filters.block !== "all") params.set("block", filters.block);
+        if (filters.status !== "all") params.set("status", filters.status);
+
+        const res = await fetch(`/api/super-admin/warden-report?${params.toString()}`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            (body && typeof body.message === "string" && body.message) ||
+              "Unable to load the warden report. Please try again."
+          );
+        }
+        const report = body as WardenReportResponse;
+        setData(report);
+        if (report.page !== page) setPage(report.page); // the server clamps an out-of-range page
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Unable to load the warden report. Please try again.");
+      } finally {
+        if (!controller.signal.aborted) setIsFetching(false);
+      }
+    }
+
+    void load();
+    return () => controller.abort();
+  }, [search, filters.block, filters.status, page, reloadKey]);
 
   const updateFilters = useCallback((patch: Partial<Filters>) => {
     setFilters((current) => ({ ...current, ...patch }));
-    setPage(1); // any filter change starts again from the first page
+    if (!("query" in patch)) setPage(1); // a block / status change starts again from the first page
   }, []);
   const resetFilters = useCallback(() => {
     setFilters(DEFAULT_WARDEN_FILTERS);
+    setSearch("");
     setPage(1);
   }, []);
+  const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const active = wardenFiltersAreActive(filters);
-  const loading = previewState === "loading";
-  const failed = previewState === "error";
-  const ready = !loading && !failed;
+  const failed = error !== null;
+  const loading = !failed && data === null; // first load: show the skeleton
+  const ready = !failed && data !== null;
+  const refreshing = ready && isFetching; // later loads keep the current rows, dimmed
 
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / WARDEN_PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const startOffset = (currentPage - 1) * WARDEN_PAGE_SIZE;
-  const pageRows = filtered.slice(startOffset, startOffset + WARDEN_PAGE_SIZE);
+  const blockOptions = data?.filterOptions.blocks ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = data?.totalPages ?? 1;
+  const currentPage = data?.page ?? page;
+  const pageRows = data?.wardens ?? [];
+  const startOffset = (currentPage - 1) * (data?.limit ?? WARDEN_PAGE_SIZE);
   const rangeStart = total === 0 ? 0 : startOffset + 1;
-  const rangeEnd = Math.min(currentPage * WARDEN_PAGE_SIZE, total);
+  const rangeEnd = Math.min(startOffset + pageRows.length, total);
 
-  // Summary figures over ALL sample rows (not the filtered / visible ones).
-  const assigned = allRows.filter((w) => getWardenStatus(w) === "assigned").length;
+  // Summary figures come from the API and cover ALL wardens (not the filtered ones).
   const summary = {
-    total: allRows.length,
-    assigned,
-    unassigned: allRows.length - assigned,
-    blocks: new Set(allRows.map((w) => w.hostelBlock).filter(Boolean)).size,
+    total: data?.summary.total ?? 0,
+    assigned: data?.summary.assigned ?? 0,
+    unassigned: data?.summary.unassigned ?? 0,
+    blocks: data?.summary.blocksCovered ?? 0,
   };
   const show = (value: number) => (ready ? value : "—");
 
@@ -163,16 +209,6 @@ export function SuperAdminWardenReport({ previewState = "data" }: { previewState
           </ol>
         </nav>
       </div>
-
-      {/* Temporary Phase 1 notice */}
-      <p
-        role="note"
-        className="flex items-start gap-2 rounded-xl border border-amber-200/70 bg-amber-50/60 px-3.5 py-2.5 text-[12px] font-medium text-amber-800"
-      >
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        Layout preview: the rows and figures on this page are sample placeholders, not database records. Live warden
-        data is connected in the next phase.
-      </p>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
@@ -217,18 +253,18 @@ export function SuperAdminWardenReport({ previewState = "data" }: { previewState
             onReset={resetFilters}
           />
 
-          <div aria-live="polite">
+          <div aria-live="polite" className={refreshing ? "opacity-60 transition-opacity" : "transition-opacity"}>
             {loading ? (
               <ListSkeleton />
             ) : failed ? (
               <StateMessage
                 icon={<AlertTriangle className="h-5 w-5" />}
                 title="Couldn't load wardens"
-                description="Something went wrong while loading the warden report. Please try again."
+                description={error ?? "Something went wrong while loading the warden report. Please try again."}
               >
-                <Link href="/dashboard/super-admin/reports/wardens" className={GLASS_BUTTON}>
+                <button type="button" onClick={retry} className={GLASS_BUTTON}>
                   Try again
-                </Link>
+                </button>
               </StateMessage>
             ) : summary.total === 0 ? (
               <StateMessage
