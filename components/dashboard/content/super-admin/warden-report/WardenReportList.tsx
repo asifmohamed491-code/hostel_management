@@ -4,8 +4,8 @@
 // stacked cards below that (no horizontal page overflow). Row/cell styling is
 // the same as the Student Report table (StudentList.tsx).
 //
-// View and Edit are present for layout only and are disabled; they are
-// wired in the next phase (Edit will use the existing Edit Warden page).
+// View opens the read-only warden modal, Edit opens the edit modal (both are
+// handled by the page: SuperAdminWardenReport).
 import { Eye, Pencil } from "lucide-react";
 
 import { StudentAvatar } from "@/components/dashboard/content/super-admin/students/StudentBadges";
@@ -22,8 +22,6 @@ const ACTION_BUTTON =
 
 const CELL =
   "sa-student-action-btn border-y border-slate-200/80 bg-white/80 px-3 py-3 text-[12.5px] font-medium text-heading/75 transition-colors group-hover:bg-white";
-
-const SOON = "Available once the report is connected to the database";
 
 export function WardenStatusBadge({ status }: { status: WardenAssignmentStatus }) {
   const assigned = status === "assigned";
@@ -42,14 +40,20 @@ export function WardenStatusBadge({ status }: { status: WardenAssignmentStatus }
   );
 }
 
-function RowActions({ warden }: { warden: WardenReportRow }) {
+interface RowActionsProps {
+  warden: WardenReportRow;
+  onView: (warden: WardenReportRow) => void;
+  onEdit: (warden: WardenReportRow) => void;
+}
+
+function RowActions({ warden, onView, onEdit }: RowActionsProps) {
   return (
     <div className="flex items-center justify-end gap-2">
-      <button type="button" disabled title={SOON} aria-label={`View ${warden.fullName}`} className={ACTION_BUTTON}>
+      <button type="button" onClick={() => onView(warden)} aria-label={`View ${warden.fullName}`} className={ACTION_BUTTON}>
         <Eye className="h-3.5 w-3.5" />
         View
       </button>
-      <button type="button" disabled title={SOON} aria-label={`Edit ${warden.fullName}`} className={ACTION_BUTTON}>
+      <button type="button" onClick={() => onEdit(warden)} aria-label={`Edit ${warden.fullName}`} className={ACTION_BUTTON}>
         <Pencil className="h-3.5 w-3.5" />
         Edit
       </button>
@@ -61,9 +65,11 @@ interface WardenReportListProps {
   wardens: WardenReportRow[];
   /** Serial number of the first row on this page (page offset + 1). */
   startIndex: number;
+  onView: (warden: WardenReportRow) => void;
+  onEdit: (warden: WardenReportRow) => void;
 }
 
-export function WardenReportList({ wardens, startIndex }: WardenReportListProps) {
+export function WardenReportList({ wardens, startIndex, onView, onEdit }: WardenReportListProps) {
   return (
     <>
       {/* Table (xl and up) */}
@@ -100,7 +106,7 @@ export function WardenReportList({ wardens, startIndex }: WardenReportListProps)
                   <WardenStatusBadge status={w.status} />
                 </td>
                 <td className={`${CELL} rounded-r-2xl border-r`}>
-                  <RowActions warden={w} />
+                  <RowActions warden={w} onView={onView} onEdit={onEdit} />
                 </td>
               </tr>
             ))}
@@ -139,7 +145,7 @@ export function WardenReportList({ wardens, startIndex }: WardenReportListProps)
               </div>
             </dl>
 
-            <RowActions warden={w} />
+            <RowActions warden={w} onView={onView} onEdit={onEdit} />
           </li>
         ))}
       </ul>

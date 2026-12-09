@@ -8,7 +8,9 @@
 // search, the Hostel Block / Status filters and the pagination all come from
 // GET /api/super-admin/warden-report (Super Admin only). Choosing a filter,
 // typing in the search box (debounced), changing the page or pressing Try again
-// loads the matching data; nothing on this page is hardcoded.
+// loads the matching data; nothing on this page is hardcoded. The View and Edit
+// buttons open the warden modals (warden-report/WardenViewModal, WardenEditModal);
+// a confirmed save refreshes this report and its summary cards.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -27,13 +29,17 @@ import {
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { WardenReportFilters } from "@/components/dashboard/content/super-admin/warden-report/WardenReportFilters";
+import { WardenEditModal } from "@/components/dashboard/content/super-admin/warden-report/WardenEditModal";
 import { WardenReportList } from "@/components/dashboard/content/super-admin/warden-report/WardenReportList";
+import { WardenReportToast, type ToastMessage } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
+import { WardenViewModal } from "@/components/dashboard/content/super-admin/warden-report/WardenViewModal";
 import {
   DEFAULT_WARDEN_FILTERS,
   WARDEN_PAGE_SIZE,
   wardenFiltersAreActive,
   type WardenReportFilters as Filters,
   type WardenReportResponse,
+  type WardenReportRow,
 } from "@/lib/super-admin-warden-report";
 
 const GLASS_BUTTON =
@@ -95,6 +101,9 @@ export function SuperAdminWardenReport() {
   const [error, setError] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [viewTarget, setViewTarget] = useState<WardenReportRow | null>(null);
+  const [editTarget, setEditTarget] = useState<WardenReportRow | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   // The search text is sent to the API after a short pause in typing.
   useEffect(() => {
@@ -157,6 +166,34 @@ export function SuperAdminWardenReport() {
     setPage(1);
   }, []);
   const retry = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // --- View / Edit ---------------------------------------------------------
+  const showToast = useCallback((type: ToastMessage["type"], message: string) => {
+    setToast({ id: Date.now(), type, message });
+  }, []);
+  const dismissToast = useCallback(() => setToast(null), []);
+  const closeViewModal = useCallback(() => setViewTarget(null), []);
+  const closeEditModal = useCallback(() => setEditTarget(null), []);
+
+  // After a confirmed save, reload the report with the current search / filters /
+  // page, so the row, the status badge and the summary cards show the saved data
+  // without a page reload (the server clamps the page if the list got shorter).
+  const handleSaved = useCallback(
+    (message: string) => {
+      setEditTarget(null);
+      showToast("success", message);
+      setReloadKey((k) => k + 1);
+    },
+    [showToast]
+  );
+  const handleSaveFailed = useCallback((message: string) => showToast("error", message), [showToast]);
+  // The warden was deleted after the report loaded: close, explain and refresh the list.
+  const handleWardenGone = useCallback(() => {
+    setViewTarget(null);
+    setEditTarget(null);
+    showToast("error", "This warden no longer exists. The report has been refreshed.");
+    setReloadKey((k) => k + 1);
+  }, [showToast]);
 
   const active = wardenFiltersAreActive(filters);
   const failed = error !== null;
@@ -286,7 +323,12 @@ export function SuperAdminWardenReport() {
               </StateMessage>
             ) : (
               <div>
-                <WardenReportList wardens={pageRows} startIndex={startOffset + 1} />
+                <WardenReportList
+                  wardens={pageRows}
+                  startIndex={startOffset + 1}
+                  onView={setViewTarget}
+                  onEdit={setEditTarget}
+                />
 
                 <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
                   <p className="text-[12.5px] font-medium text-heading/50">
@@ -323,6 +365,26 @@ export function SuperAdminWardenReport() {
           </div>
         </div>
       </DashboardCard>
+
+      {viewTarget && (
+        <WardenViewModal
+          wardenId={viewTarget.id}
+          wardenName={viewTarget.fullName}
+          onClose={closeViewModal}
+          onNotFound={handleWardenGone}
+        />
+      )}
+      {editTarget && (
+        <WardenEditModal
+          wardenId={editTarget.id}
+          wardenName={editTarget.fullName}
+          onClose={closeEditModal}
+          onSaved={handleSaved}
+          onFailed={handleSaveFailed}
+          onNotFound={handleWardenGone}
+        />
+      )}
+      <WardenReportToast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }
