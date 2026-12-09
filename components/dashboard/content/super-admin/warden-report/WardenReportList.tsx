@@ -4,13 +4,13 @@
 // stacked cards below that (no horizontal page overflow). Row/cell styling is
 // the same as the Student Report table (StudentList.tsx).
 //
-// Phase 1: View and Edit are present for layout only and are disabled; they are
+// View and Edit are present for layout only and are disabled; they are
 // wired in the next phase (Edit will use the existing Edit Warden page).
 import { Eye, Pencil } from "lucide-react";
 
 import { StudentAvatar } from "@/components/dashboard/content/super-admin/students/StudentBadges";
 import { cn } from "@/lib/cn";
-import { getWardenStatus, type WardenAssignmentStatus, type WardenReportRow } from "@/lib/super-admin-warden-report";
+import type { WardenAssignmentStatus, WardenReportRow } from "@/lib/super-admin-warden-report";
 
 const DASH = <span className="text-heading/35">—</span>;
 
@@ -97,7 +97,7 @@ export function WardenReportList({ wardens, startIndex }: WardenReportListProps)
                 <td className={`${CELL} whitespace-nowrap`}>{w.phone ?? DASH}</td>
                 <td className={CELL}>{w.hostelBlock ?? DASH}</td>
                 <td className={CELL}>
-                  <WardenStatusBadge status={getWardenStatus(w)} />
+                  <WardenStatusBadge status={w.status} />
                 </td>
                 <td className={`${CELL} rounded-r-2xl border-r`}>
                   <RowActions warden={w} />
@@ -121,7 +121,7 @@ export function WardenReportList({ wardens, startIndex }: WardenReportListProps)
                 <p className="truncate text-[13px] font-semibold text-heading">{w.fullName}</p>
                 <p className="truncate text-[12px] font-medium text-heading/50">{w.email}</p>
               </div>
-              <WardenStatusBadge status={getWardenStatus(w)} />
+              <WardenStatusBadge status={w.status} />
             </div>
 
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-heading/[0.06] pt-3 text-[12px]">

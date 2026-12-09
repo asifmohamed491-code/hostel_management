@@ -63,14 +63,15 @@ export const WARDEN_STATUS_OPTIONS: { value: WardenStatusFilter; label: string }
 export const WARDEN_PAGE_SIZE = 10;
 
 
+/**
+ * Assignment status of a row. The API already returns it as `row.status`
+ * (current WardenReportList uses that); this helper is kept so an older copy
+ * of WardenReportList.tsx that still imports it keeps working.
+ */
+export function getWardenStatus(row: Pick<WardenReportRow, "hostelBlock">): WardenAssignmentStatus {
+  return row.hostelBlock ? "assigned" : "unassigned";
+}
+
 export function wardenFiltersAreActive(f: WardenReportFilters): boolean {
   return f.query.trim() !== "" || f.block !== "all" || f.status !== "all";
-}
-export function getWardenStatus(
-  warden: Pick<WardenReportRow, "hostelBlock"> & { status?: WardenAssignmentStatus }
-): WardenAssignmentStatus {
-  if (warden.status) return warden.status;
-  return warden.hostelBlock && warden.hostelBlock.trim() !== ""
-    ? "assigned"
-    : "unassigned";
 }
