@@ -2,9 +2,9 @@
 
 // RoomFormModal.tsx
 // ONE reusable modal for both "Add Room" and "Edit Room" (mode prop). Fields
-// follow the real Room model: Room Number, Hostel Block (read-only — it is
-// the block being viewed) and Total Bed Capacity. There is no Floor field
-// because the Room model has none.
+// follow the Room model: Room Number, Hostel Block, Floor (optional) and Total
+// Bed Capacity. The block is a dropdown when `blockOptions` is given (Rooms
+// directory) and read-only otherwise (one block's View Rooms page).
 //
 // The parent performs the API call (POST / PATCH /api/super-admin/rooms) and
 // returns a server error to show (duplicate number, capacity below the
@@ -13,30 +13,37 @@ import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { BedDouble, Building2, DoorOpen, Lock, Pencil } from "lucide-react";
+import { BedDouble, Building2, ChevronDown, DoorOpen, Lock, Pencil } from "lucide-react";
 
 import { InputField } from "@/components/InputField";
 import { RoomModal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
-import { ROOM_CAPACITY_LIMITS, type RoomRow } from "@/lib/hostel-rooms";
+import { ROOM_CAPACITY_LIMITS, ROOM_FLOOR_LIMITS, type RoomRow } from "@/lib/hostel-rooms";
 
 export interface RoomFormValues {
   roomNumber: string;
   capacity: number;
+  floor: number | null;
+  hostelBlock: string;
 }
 
 export interface RoomSubmitError {
   message: string;
-  field?: "roomNumber" | "capacity";
+  field?: "roomNumber" | "capacity" | "floor" | "hostelBlock";
 }
 
 interface FormFields {
   roomNumber: string;
   capacity: string;
+  floor: string;
+  hostelBlock: string;
 }
 
 interface RoomFormModalProps {
   mode: "add" | "edit";
-  blockName: string;
+  /** The fixed block (ignored when blockOptions is given). */
+  blockName?: string;
+  /** Blocks from the database; shows a Hostel Block dropdown. */
+  blockOptions?: string[];
   /** Required in edit mode: the room being edited (pre-fills the form). */
   room?: RoomRow;
   /** Room numbers already in use, EXCLUDING the room being edited (instant client-side check; the server re-checks). */
@@ -48,6 +55,14 @@ interface RoomFormModalProps {
 function buildSchema(takenRoomNumbers: string[], minCapacity: number) {
   const { min, max } = ROOM_CAPACITY_LIMITS;
   return z.object({
+    hostelBlock: z.string().min(1, "Hostel block is required"),
+    floor: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === "" || (/^\d+$/.test(value) && Number(value) <= ROOM_FLOOR_LIMITS.max),
+        `Floor must be a whole number from ${ROOM_FLOOR_LIMITS.min} to ${ROOM_FLOOR_LIMITS.max}`
+      ),
     roomNumber: z
       .string()
       .trim()
@@ -89,7 +104,8 @@ const GLASS_BUTTON =
 
 export function RoomFormModal({
   mode,
-  blockName,
+  blockName = "",
+  blockOptions,
   room,
   takenRoomNumbers,
   onClose,
@@ -111,6 +127,8 @@ export function RoomFormModal({
     defaultValues: {
       roomNumber: isEdit && room ? room.roomNumber : "",
       capacity: isEdit && room ? String(room.capacity) : "4",
+      floor: isEdit && room && room.floor != null ? String(room.floor) : "",
+      hostelBlock: isEdit && room ? room.hostelBlock : blockName,
     },
   });
 
@@ -121,6 +139,8 @@ export function RoomFormModal({
       const failure = await onSubmit({
         roomNumber: values.roomNumber.trim(),
         capacity: Number(values.capacity),
+        floor: values.floor.trim() === "" ? null : Number(values.floor),
+        hostelBlock: values.hostelBlock,
       });
       if (failure) {
         if (failure.field) setError(failure.field, { message: failure.message });
@@ -134,7 +154,13 @@ export function RoomFormModal({
   return (
     <RoomModal
       title={isEdit ? "Edit Room" : "Add Room"}
-      description={isEdit ? `Update room details in ${blockName}` : `Create a new room in ${blockName}`}
+      description={
+        isEdit
+          ? `Update room details in ${room?.hostelBlock ?? blockName}`
+          : blockOptions
+            ? "Create a new room"
+            : `Create a new room in ${blockName}`
+      }
       icon={isEdit ? <Pencil className="h-[18px] w-[18px]" /> : <DoorOpen className="h-[18px] w-[18px]" />}
       onClose={onClose}
     >
@@ -149,28 +175,75 @@ export function RoomFormModal({
           {...register("roomNumber")}
         />
 
-        {/* Hostel Block — read-only: it is the block currently being viewed. */}
-        <div className="flex flex-col gap-1 text-left">
-          <label htmlFor="room-hostel-block" className="text-[12px] font-semibold text-heading/90">
-            Hostel Block
-          </label>
-          <div className="flex items-center rounded-xl border border-white/60 bg-white/30 px-3 py-2.5">
-            <Building2 className="mr-2 h-4 w-4 shrink-0 text-primary opacity-80" aria-hidden />
-            <input
-              id="room-hostel-block"
-              readOnly
-              value={blockName}
-              aria-describedby="room-hostel-block-help"
-              className="w-full cursor-not-allowed truncate bg-transparent text-[12.5px] font-medium text-heading/70 focus:outline-none"
-            />
-            <Lock className="ml-1.5 h-3.5 w-3.5 shrink-0 text-heading/35" aria-hidden />
+        {blockOptions ? (
+          <div className="flex flex-col gap-1 text-left">
+            <label htmlFor="room-hostel-block" className="text-[12px] font-semibold text-heading/90">
+              Hostel Block
+            </label>
+            <div className="relative flex items-center rounded-xl border border-white/60 bg-white/60 px-3 focus-within:ring-2 focus-within:ring-primary/30">
+              <Building2 className="mr-2 h-4 w-4 shrink-0 text-primary opacity-80" aria-hidden />
+              <select
+                id="room-hostel-block"
+                aria-invalid={Boolean(errors.hostelBlock)}
+                {...register("hostelBlock")}
+                className="w-full appearance-none bg-transparent py-2.5 pr-6 text-[12.5px] font-medium text-heading focus:outline-none"
+              >
+                <option value="">Select a hostel block</option>
+                {blockOptions.map((block) => (
+                  <option key={block} value={block}>
+                    {block}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-heading/50" aria-hidden />
+            </div>
+            {errors.hostelBlock ? (
+              <p role="alert" className="text-xs font-medium text-red-500">
+                {errors.hostelBlock.message}
+              </p>
+            ) : blockOptions.length === 0 ? (
+              <p className="text-[11px] font-medium text-heading/45">
+                No hostel blocks yet. Add one on the Hostel Blocks page first.
+              </p>
+            ) : isEdit && room && room.occupied > 0 ? (
+              <p className="text-[11px] font-medium text-heading/45">
+                The block can&apos;t be changed while students are assigned.
+              </p>
+            ) : null}
           </div>
-          <p id="room-hostel-block-help" className="text-[11px] font-medium text-heading/45">
-            {isEdit
-              ? "A room's block can't be changed from this screen."
-              : "New rooms are created in the block you're viewing."}
-          </p>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-1 text-left">
+            <label htmlFor="room-hostel-block" className="text-[12px] font-semibold text-heading/90">
+              Hostel Block
+            </label>
+            <div className="flex items-center rounded-xl border border-white/60 bg-white/30 px-3 py-2.5">
+              <Building2 className="mr-2 h-4 w-4 shrink-0 text-primary opacity-80" aria-hidden />
+              <input
+                id="room-hostel-block"
+                readOnly
+                value={blockName}
+                aria-describedby="room-hostel-block-help"
+                className="w-full cursor-not-allowed truncate bg-transparent text-[12.5px] font-medium text-heading/70 focus:outline-none"
+              />
+              <Lock className="ml-1.5 h-3.5 w-3.5 shrink-0 text-heading/35" aria-hidden />
+            </div>
+            <p id="room-hostel-block-help" className="text-[11px] font-medium text-heading/45">
+              {isEdit
+                ? "A room's block can't be changed from this screen."
+                : "New rooms are created in the block you're viewing."}
+            </p>
+          </div>
+        )}
+
+        <InputField
+          label="Floor (optional)"
+          iconSrc="/assets/icons/department.svg"
+          placeholder="e.g. 1 (0 for ground floor)"
+          inputMode="numeric"
+          autoComplete="off"
+          error={errors.floor?.message}
+          {...register("floor")}
+        />
 
         <div>
           <InputField

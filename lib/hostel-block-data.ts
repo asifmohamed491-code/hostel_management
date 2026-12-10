@@ -76,6 +76,15 @@ interface RoomLean {
   roomNumber: string;
   hostelBlock: string;
   capacity: number;
+  floor?: number | null;
+}
+
+/** Room fields every list / detail query needs. */
+export const ROOM_FIELDS = "roomNumber hostelBlock capacity floor";
+
+/** Students linked to a room number in ANY letter case. Used to guard destructive changes. */
+export function countLinkedStudents(roomNumber: string) {
+  return User.countDocuments({ role: "student", roomNumber: exactCaseInsensitive(roomNumber.trim()) });
 }
 
 function toRoomRow(room: RoomLean, counts: Map<string, number>): RoomRow {
@@ -85,6 +94,7 @@ function toRoomRow(room: RoomLean, counts: Map<string, number>): RoomRow {
     roomNumber,
     hostelBlock: room.hostelBlock.trim(),
     capacity: Number.isFinite(room.capacity) ? room.capacity : 0,
+    floor: typeof room.floor === "number" ? room.floor : null,
     occupied: counts.get(roomNumber) ?? 0,
   };
 }
@@ -95,7 +105,15 @@ export function toSingleRoomRow(room: RoomLean, occupied: number): RoomRow {
 
 export async function loadRoomRows(blockName: string): Promise<RoomRow[]> {
   const [rooms, counts] = await Promise.all([
-    Room.find({ hostelBlock: blockName }).select("roomNumber hostelBlock capacity").lean(),
+    Room.find({ hostelBlock: blockName }).select(ROOM_FIELDS).lean(),
+    getStudentCountsByRoom(),
+  ]);
+  return rooms.map((room) => toRoomRow(room as unknown as RoomLean, counts));
+}
+
+export async function loadAllRoomRows(): Promise<RoomRow[]> {
+  const [rooms, counts] = await Promise.all([
+    Room.find({}).select(ROOM_FIELDS).lean(),
     getStudentCountsByRoom(),
   ]);
   return rooms.map((room) => toRoomRow(room as unknown as RoomLean, counts));
@@ -105,7 +123,7 @@ export async function buildBlockSummaries(): Promise<BlockSummary[]> {
   const [names, registeredDocs, rooms, counts, wardens] = await Promise.all([
     listBlockNames(),
     HostelBlock.find({}).select("name code description").lean(),
-    Room.find({}).select("roomNumber hostelBlock capacity").lean(),
+    Room.find({}).select(ROOM_FIELDS).lean(),
     getStudentCountsByRoom(),
     getWardenCountsByBlock(),
   ]);

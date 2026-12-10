@@ -4,8 +4,8 @@
 // the API and the UI always calculate status / occupancy the same way.
 //
 // Data model facts (inspected, not assumed):
-//  - Room has only roomNumber (globally unique), hostelBlock (name string)
-//    and capacity. There is NO floor field and NO occupants field.
+//  - Room has roomNumber (globally unique), hostelBlock (name string),
+//    capacity and an optional floor. There is NO occupants field.
 //  - A student is "in" a room when User.roomNumber === Room.roomNumber (the
 //    same rule the Super Admin dashboard stats use). Occupied beds are
 //    therefore always DERIVED from students, never stored.
@@ -18,6 +18,8 @@ export interface RoomRow {
   roomNumber: string;
   hostelBlock: string;
   capacity: number;
+  /** 0 = ground floor; null / absent when the room has no floor recorded. */
+  floor?: number | null;
   /** Number of students currently assigned to this room (derived). */
   occupied: number;
 }
@@ -29,6 +31,37 @@ export interface RoomStudent {
   department: string | null;
   year: string | null;
   roomNumber: string;
+}
+
+/** Summary of ALL rooms (never the filtered list). */
+export interface RoomDirectorySummary {
+  total: number;
+  /** No students assigned. */
+  available: number;
+  /** At least one student assigned (includes full rooms). */
+  occupied: number;
+  /** No free beds. */
+  full: number;
+}
+
+/** GET /api/super-admin/rooms?page=... */
+export interface RoomDirectoryResponse {
+  rooms: RoomRow[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  summary: RoomDirectorySummary;
+  blocks: string[];
+}
+
+export const ROOM_PAGE_SIZE = 10;
+
+export const ROOM_FLOOR_LIMITS = { min: 0, max: 50 } as const;
+
+export function formatFloor(floor: number | null | undefined): string {
+  if (floor === null || floor === undefined) return "Not set";
+  return floor === 0 ? "Ground" : String(floor);
 }
 
 export interface RoomsSummary {

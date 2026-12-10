@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     await connectToDatabase();
 
-    const room = await Room.findById(id).select("roomNumber hostelBlock capacity").lean();
+    const room = await Room.findById(id).select("roomNumber hostelBlock capacity floor createdAt updatedAt").lean();
     if (!room) {
       return NextResponse.json({ message: "Room not found." }, { status: 404 });
     }
@@ -46,6 +46,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
           roomNumber,
           hostelBlock: room.hostelBlock.trim(),
           capacity: room.capacity,
+          floor: room.floor ?? null,
+          createdAt: room.createdAt ?? null,
+          updatedAt: room.updatedAt ?? null,
         },
         students: students.map((s) => ({
           id: s._id.toString(),

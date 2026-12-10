@@ -5,7 +5,7 @@
 // are `.strict()` so a request carrying any unexpected key (e.g. `_id`,
 // `role`) is rejected instead of silently ignored.
 import { z } from "zod";
-import { ROOM_CAPACITY_LIMITS } from "@/lib/hostel-rooms";
+import { ROOM_CAPACITY_LIMITS, ROOM_FLOOR_LIMITS } from "@/lib/hostel-rooms";
 
 const blockName = z
   .string()
@@ -53,17 +53,36 @@ export const roomCapacitySchema = z
   .min(ROOM_CAPACITY_LIMITS.min, `Capacity must be at least ${ROOM_CAPACITY_LIMITS.min}`)
   .max(ROOM_CAPACITY_LIMITS.max, `Capacity can't be more than ${ROOM_CAPACITY_LIMITS.max}`);
 
+const floorMessage = `Floor must be a whole number from ${ROOM_FLOOR_LIMITS.min} to ${ROOM_FLOOR_LIMITS.max}`;
+
+/** Optional; null means "no floor recorded". */
+export const roomFloorSchema = z
+  .number({ invalid_type_error: floorMessage })
+  .int(floorMessage)
+  .min(ROOM_FLOOR_LIMITS.min, floorMessage)
+  .max(ROOM_FLOOR_LIMITS.max, floorMessage)
+  .nullable()
+  .optional();
+
+const roomBlockSchema = z.string().trim().min(1, "Hostel block is required").max(60);
+
 export const roomCreateSchema = z
   .object({
-    hostelBlock: z.string().trim().min(1, "Hostel block is required").max(60),
+    hostelBlock: roomBlockSchema,
     roomNumber: roomNumberSchema,
     capacity: roomCapacitySchema,
+    floor: roomFloorSchema,
   })
   .strict();
 
-/** PATCH body: a room's block can't be changed here. */
+/** PATCH body. The API only allows a block change for an empty room. */
 export const roomUpdateSchema = z
-  .object({ roomNumber: roomNumberSchema, capacity: roomCapacitySchema })
+  .object({
+    hostelBlock: roomBlockSchema,
+    roomNumber: roomNumberSchema,
+    capacity: roomCapacitySchema,
+    floor: roomFloorSchema,
+  })
   .strict()
   .partial()
   .refine((data) => Object.keys(data).length > 0, { message: "No changes were provided." });

@@ -5,6 +5,8 @@ export interface IRoom extends Document {
   roomNumber: string;
   hostelBlock: string;
   capacity: number;
+  /** Optional (0 = ground floor). Rooms created before this field have none. */
+  floor?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +28,11 @@ const roomSchema = new Schema<IRoom>(
       type: Number,
       required: true,
       default: 4,
+    },
+    floor: {
+      type: Number,
+      min: 0,
+      max: 50,
     },
   },
   { timestamps: true }

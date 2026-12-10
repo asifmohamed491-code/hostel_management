@@ -161,8 +161,8 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
           credentials: "include",
           body: JSON.stringify(
             target.mode === "add"
-              ? { hostelBlock: blockName, roomNumber: values.roomNumber, capacity: values.capacity }
-              : { roomNumber: values.roomNumber, capacity: values.capacity }
+              ? { hostelBlock: blockName, roomNumber: values.roomNumber, capacity: values.capacity, floor: values.floor }
+              : { roomNumber: values.roomNumber, capacity: values.capacity, floor: values.floor }
           ),
         }
       );
@@ -174,9 +174,11 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
           "Something went wrong. Please try again.";
         const field = /capacity/i.test(message)
           ? "capacity"
-          : /number/i.test(message)
-            ? "roomNumber"
-            : undefined;
+          : /floor/i.test(message)
+            ? "floor"
+            : /number/i.test(message)
+              ? "roomNumber"
+              : undefined;
         return { message, field };
       }
 
