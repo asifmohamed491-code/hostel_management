@@ -96,7 +96,7 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/dashboard/rules",
         icon: BookOpenCheck,
       },
-      { label: "Food Menu", href: "/dashboard/food-menu", icon: UtensilsCrossed },
+      { label: "Food Menu", href: "/dashboard/warden/food-menu", icon: UtensilsCrossed },
       {
         label: "Food Feedback",
         href: "/dashboard/food-feedback",

@@ -354,6 +354,9 @@ function StudentQuickActionsCard() {
   );
 
   const handleQuickAction = (actionId: string) => {
+    if (actionId === "food-menu") {
+      router.push("/dashboard/student/food-menu");
+    }
     if (actionId === "view-room") {
       router.push("/dashboard/student/room");
     }
