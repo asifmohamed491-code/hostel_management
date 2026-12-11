@@ -8,6 +8,9 @@
 import { useEffect, useState } from "react";
 import type { SafeUser } from "@/lib/auth";
 
+/** Dispatch on `window` after the signed-in user's details change. */
+export const USER_UPDATED_EVENT = "oasys:user-updated";
+
 interface UseCurrentUserResult {
   user: SafeUser | null;
   loading: boolean;
@@ -37,9 +40,11 @@ export function useCurrentUser(): UseCurrentUserResult {
     }
 
     loadCurrentUser();
+    window.addEventListener(USER_UPDATED_EVENT, loadCurrentUser);
 
     return () => {
       cancelled = true;
+      window.removeEventListener(USER_UPDATED_EVENT, loadCurrentUser);
     };
   }, []);
 

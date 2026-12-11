@@ -15,6 +15,8 @@ export interface IUser extends Document {
   roomNumber?: string;
   hostelBlock?: string;
   registerNumber?: string;
+  /** Super Admin bell preferences. A missing value means "show". */
+  notificationPreferences?: { studentAttendance?: boolean; attendanceSession?: boolean };
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;
@@ -67,6 +69,10 @@ const userSchema = new Schema<IUser>(
     registerNumber: {
       type: String,
       trim: true,
+    },
+    notificationPreferences: {
+      studentAttendance: { type: Boolean },
+      attendanceSession: { type: Boolean },
     },
   },
   { timestamps: true }

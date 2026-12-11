@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
+import { User } from "@/models/User";
+import { mutedNotificationTitles } from "@/lib/notification-preferences";
 
 function getAuth(request: NextRequest) {
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
@@ -16,7 +18,17 @@ export async function GET(request: NextRequest) {
 
   try {
     await connectToDatabase();
+
+    // Super Admin Settings can hide notification types from their own bell.
+    let visible = {};
+    if (payload.role === "super_admin") {
+      const admin = await User.findById(payload.userId).select("notificationPreferences").lean();
+      const muted = mutedNotificationTitles(admin?.notificationPreferences);
+      if (muted.length > 0) visible = { title: { $nin: muted } };
+    }
+
     let notifications = await Notification.find({
+      ...visible,
       $or: [
         { recipient: payload.userId },
         { recipient: null },
@@ -29,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     // Fallback to recent system announcements if no user-specific notifications exist
     if (notifications.length === 0) {
-      notifications = await Notification.find({})
+      notifications = await Notification.find(visible)
         .sort({ createdAt: -1 })
         .limit(20)
         .lean();
