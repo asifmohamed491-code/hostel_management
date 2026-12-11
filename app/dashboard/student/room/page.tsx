@@ -7,11 +7,6 @@ export const metadata: Metadata = {
 
 // The one My Room route: used by the sidebar item and the "View My Room"
 // quick action.
-export default async function MyRoomPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ preview?: string }>;
-}) {
-  const { preview } = await searchParams;
-  return <StudentMyRoom preview={preview} />;
+export default function MyRoomPage() {
+  return <StudentMyRoom />;
 }

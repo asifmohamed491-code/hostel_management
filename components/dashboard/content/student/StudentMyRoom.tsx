@@ -1,7 +1,7 @@
 "use client";
 
-// StudentMyRoom.tsx — read-only "My Room" page. Data comes only from
-// useMyRoom(), which returns SAMPLE data until Phase 2.
+// StudentMyRoom.tsx — read-only "My Room" page. All data comes from
+// useMyRoom() (GET /api/student/room).
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -36,32 +36,58 @@ function DetailList({ items }: { items: [string, string | number][] }) {
   );
 }
 
-function Message({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      role="note"
+      className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800"
+    >
+      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      {children}
+    </p>
+  );
+}
+
+function Message({
+  icon,
+  title,
+  text,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+  children?: React.ReactNode;
+}) {
   return (
     <DashboardCard className="sa-dashboard-card sa-dashboard-card--pearl">
       <div className="flex flex-col items-center gap-2 px-4 py-14 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">{icon}</span>
         <p className="text-[15px] font-semibold text-heading">{title}</p>
         <p className="max-w-sm text-[12.5px] font-medium text-heading/50">{text}</p>
+        {children}
       </div>
     </DashboardCard>
   );
 }
 
-export function StudentMyRoom({ preview }: { preview?: string }) {
-  const { data, loading, error, isSample } = useMyRoom(preview);
+export function StudentMyRoom() {
+  const { data, loading, error, retry } = useMyRoom();
 
-  const occupied = data ? data.roommates.length + 1 : 0; // roommates + you
-  const available = data ? Math.max(0, data.capacity - occupied) : 0;
+  const assignment = data && data.status !== "unassigned" ? data : null;
+  const room = assignment?.room ?? null;
+  const blockName = assignment?.block.name ?? "Not recorded";
+  const known = (value: number | undefined) => value ?? "Not available";
+  const floor = room ? formatFloor(room.floor) : "Not available";
 
-  const overview = data
+  const overview = assignment
     ? [
-        { label: "Hostel Block", value: data.block.name, Icon: Building2 },
-        { label: "Room Number", value: data.roomNumber, Icon: DoorOpen },
-        { label: "Floor", value: formatFloor(data.floor), Icon: Layers },
-        { label: "Room Capacity", value: data.capacity, Icon: BedDouble },
-        { label: "Occupied Beds", value: occupied, Icon: UserCheck },
-        { label: "Available Beds", value: available, Icon: BedSingle },
+        { label: "Hostel Block", value: blockName, Icon: Building2 },
+        { label: "Room Number", value: assignment.roomNumber, Icon: DoorOpen },
+        { label: "Floor", value: floor, Icon: Layers },
+        { label: "Room Capacity", value: known(room?.capacity), Icon: BedDouble },
+        { label: "Occupied Beds", value: known(room?.occupied), Icon: UserCheck },
+        { label: "Available Beds", value: known(room?.available), Icon: BedSingle },
       ]
     : [];
 
@@ -87,28 +113,39 @@ export function StudentMyRoom({ preview }: { preview?: string }) {
         </nav>
       </div>
 
-      {isSample && (
-        <p
-          role="note"
-          className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800"
-        >
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          Preview only: this page shows sample data, not your actual room records.
-        </p>
-      )}
-
       {loading ? (
         <div aria-busy="true" aria-label="Loading your room" className="h-[320px] animate-pulse rounded-[22px] bg-white/50" />
       ) : error ? (
-        <Message icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load your room" text={error} />
-      ) : !data ? (
+        <Message icon={<AlertTriangle className="h-5 w-5" />} title="Couldn't load your room" text={error}>
+          <button
+            type="button"
+            onClick={retry}
+            className="mt-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            Try again
+          </button>
+        </Message>
+      ) : !assignment ? (
         <Message
           icon={<DoorOpen className="h-5 w-5" />}
-          title="No room assigned"
+          title="No Room Assigned"
           text="Your room details will appear here once a room is assigned to you. Contact your warden for help."
         />
       ) : (
         <>
+          {assignment.status === "unverified" && (
+            <Notice>
+              Your room number has no matching room record in this block, so capacity and bed details are not
+              available. Ask your warden to check your assignment.
+            </Notice>
+          )}
+          {assignment.unlistedOccupants > 0 && (
+            <Notice>
+              Some occupants of this room are recorded under a different block and are not listed. Ask your warden
+              to check the records.
+            </Notice>
+          )}
+
           <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 2xl:grid-cols-6">
             {overview.map(({ label, value, Icon }) => (
               <div
@@ -135,12 +172,12 @@ export function StudentMyRoom({ preview }: { preview?: string }) {
             >
               <DetailList
                 items={[
-                  ["Block Name", data.block.name],
-                  ["Room Number", data.roomNumber],
-                  ["Floor", formatFloor(data.floor)],
-                  ["Total Capacity", data.capacity],
-                  ["Current Occupancy", `${occupied} of ${data.capacity}`],
-                  ["Available Beds", available],
+                  ["Block Name", blockName],
+                  ["Room Number", assignment.roomNumber],
+                  ["Floor", floor],
+                  ["Total Capacity", known(room?.capacity)],
+                  ["Current Occupancy", room ? `${room.occupied} of ${room.capacity}` : "Not available"],
+                  ["Available Beds", known(room?.available)],
                 ]}
               />
             </DashboardCard>
@@ -153,22 +190,28 @@ export function StudentMyRoom({ preview }: { preview?: string }) {
             >
               <p className="flex items-center justify-between gap-3 text-[12.5px] font-semibold text-heading/60">
                 Assignment status
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11.5px] text-emerald-700">
-                  Assigned
+                <span
+                  className={`rounded-full border px-2.5 py-1 text-[11.5px] ${
+                    assignment.status === "assigned"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-300 bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  {assignment.status === "assigned" ? "Assigned" : "Needs verification"}
                 </span>
               </p>
               <p className="flex items-center gap-2 text-[13px] font-semibold text-heading">
                 <Building2 className="h-4 w-4 text-primary" aria-hidden />
-                {data.block.name}
-                {data.block.code ? ` (${data.block.code})` : ""}
+                {blockName}
+                {assignment.block.code ? ` (${assignment.block.code})` : ""}
               </p>
-              {data.block.description && (
-                <p className="text-[12.5px] font-medium text-heading/55">{data.block.description}</p>
+              {assignment.block.description && (
+                <p className="text-[12.5px] font-medium text-heading/55">{assignment.block.description}</p>
               )}
             </DashboardCard>
           </div>
 
-          <RoommatesCard roommates={data.roommates} />
+          <RoommatesCard roommates={assignment.roommates} />
         </>
       )}
     </div>
