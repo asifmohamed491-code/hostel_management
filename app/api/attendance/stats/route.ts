@@ -10,16 +10,7 @@ import { Room } from "@/models/Room";
 import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { AttendanceSession } from "@/models/AttendanceSession";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
-
-function getTodayString(): string {
-  return new Date().toISOString().slice(0, 10);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
+import { getAttendanceDate, getAttendanceWeekDates } from "@/lib/attendance-date";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -65,7 +56,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const today = getTodayString();
+    const today = getAttendanceDate();
     const now = new Date();
 
     // 1. Total registered active students
@@ -116,17 +107,12 @@ export async function GET(request: NextRequest) {
 
     // 4. Weekly attendance data (Mon - Sat)
     // Find dates for the current week (Monday to Saturday)
-    const currentDayOfWeek = now.getDay(); // 0 is Sun, 1 is Mon...
-    const mondayOffset = currentDayOfWeek === 0 ? -6 : 1 - currentDayOfWeek;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + mondayOffset);
-
     const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    // IST business dates (Monday first) — same date definition as generate/mark/status.
+    const weekDates = getAttendanceWeekDates(now, dayLabels.length);
     const weeklyAttendance = await Promise.all(
       dayLabels.map(async (label, index) => {
-        const dayDate = new Date(monday);
-        dayDate.setDate(monday.getDate() + index);
-        const dateStr = dayDate.toISOString().slice(0, 10);
+        const dateStr = weekDates[index];
 
         // Check if this date has records in DB
         const count = await AttendanceRecord.countDocuments({

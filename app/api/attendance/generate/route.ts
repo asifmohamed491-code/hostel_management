@@ -1,4 +1,4 @@
-﻿// app/api/attendance/generate/route.ts
+﻿﻿// app/api/attendance/generate/route.ts
 //
 // POST /api/attendance/generate
 // Warden-only: creates a new attendance session for today.
@@ -14,10 +14,7 @@ import { User } from "@/models/User";
 import { AttendanceSession } from "@/models/AttendanceSession";
 import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
-
-function getTodayString(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+import { getAttendanceDate } from "@/lib/attendance-date";
 
 export async function POST(request: NextRequest) {
   // â”€â”€ Auth â”€â”€
@@ -44,7 +41,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Warden not found." }, { status: 404 });
     }
 
-    const today = getTodayString();
+    // Attendance business date = IST calendar day (expiry/audit timestamps below stay real instants)
+    const today = getAttendanceDate();
 
     // 1. Invalidate/close ALL previous active sessions immediately
     await AttendanceSession.updateMany(

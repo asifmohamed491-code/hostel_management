@@ -11,15 +11,7 @@ import { AttendanceSession } from "@/models/AttendanceSession";
 import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE } from "@/lib/constants/geofence";
-
-function getTodayString(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
+import { getAttendanceDate } from "@/lib/attendance-date";
 
 export async function GET(request: NextRequest) {
   // ── Auth ──
@@ -36,7 +28,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const today = getTodayString();
+    const today = getAttendanceDate();
     const now = new Date();
 
     // 1. Look for currently active session first (newest first)
@@ -136,7 +128,9 @@ export async function GET(request: NextRequest) {
         hasActiveSession: isSessionActive,
         session: {
           id: session._id.toString(),
-          token: session.token,
+          // SECURITY: the raw QR token is for the Warden's display only. Students (and every
+          // other role) must obtain it by physically scanning the Warden's QR code.
+          ...(payload.role === "warden" ? { token: session.token } : {}),
           date: session.date,
           createdAt: session.createdAt,
           generatedAt: session.generatedAt || session.createdAt,

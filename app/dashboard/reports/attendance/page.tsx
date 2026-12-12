@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
 import { cn } from "@/lib/cn";
+import { getAttendanceDate } from "@/lib/attendance-date";
 import {
   exportAttendanceToExcel,
   exportAttendanceToPdf,
@@ -32,11 +33,8 @@ interface AttendanceReportItem extends ExportAttendanceRecord {
 }
 
 function getTodayString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  // IST attendance business date, matching the server (not the browser's timezone)
+  return getAttendanceDate();
 }
 
 export default function AttendanceReportPage() {

@@ -19,16 +19,7 @@ import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE, getHostelGeofence, evaluateGeofence } from "@/lib/constants/geofence";
-
-function getTodayString(): string {
-  return new Date().toISOString().slice(0, 10);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
+import { getAttendanceDate } from "@/lib/attendance-date";
 
 function formatTime(date: Date): string {
   return date.toLocaleTimeString("en-IN", {
@@ -48,7 +39,7 @@ export async function POST(request: NextRequest) {
 
   const payload = verifyToken(token);
   if (!payload) {
-    return NextResponse.json({ code: "SESSION_EXPIRED", message: "Session expired." }, { status: 401 });
+    return NextResponse.json({ code: "AUTH_EXPIRED", message: "Session expired." }, { status: 401 });
   }
 
   // â”€â”€ 2. Role check â”€â”€
@@ -64,7 +55,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: "NOT_FOUND", message: "Student not found." }, { status: 404 });
     }
 
-    const today = getTodayString();
+    const today = getAttendanceDate();
     const now = new Date();
 
     // â”€â”€ 3. Parse JSON body early â”€â”€
@@ -107,7 +98,9 @@ export async function POST(request: NextRequest) {
     }
 
     // â”€â”€ 6. Check if session was deactivated/regenerated â”€â”€
-    if (!session.active) {
+    // An EXPIRED session is reported as SESSION_EXPIRED below even if /status already flagged it
+    // inactive; INVALID_QR here is only for sessions replaced/deactivated before they expired.
+    if (!session.active && now.getTime() < new Date(session.expiresAt).getTime()) {
       return NextResponse.json(
         {
           code: "INVALID_QR",
@@ -230,8 +223,7 @@ export async function POST(request: NextRequest) {
     }
 
     // â”€â”€ 12. Server-side Haversine distance calculation â”€â”€
-    const distanceMeters = geofenceResult.distanceMeters;
-    const roundedDistance = Math.round(distanceMeters);
+    const roundedDistance = geofenceResult.displayDistanceMeters;
 
     // â”€â”€ 13. Geofence radius check â”€â”€
     if (geofenceResult.status === "outside") {

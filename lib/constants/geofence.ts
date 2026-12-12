@@ -83,6 +83,12 @@ export interface GeofenceEvaluation {
   status: GeofenceStatus;
   /** Raw (unrounded) distance in meters. Always compare this, never a rounded value. */
   distanceMeters: number;
+  /**
+   * Whole-meter value for display/storage. Rounds UP when outside, so an outside result can
+   * never read "100 m" against a 100 m radius (e.g. raw 100.4 m shows 101 m); otherwise rounds
+   * to nearest (an inside result never reads above the radius).
+   */
+  displayDistanceMeters: number;
 }
 
 /**
@@ -107,7 +113,7 @@ export function evaluateGeofence(
     !(config.latitude === 0 && config.longitude === 0);
 
   if (!configured) {
-    return { status: "invalid-config", distanceMeters: Infinity };
+    return { status: "invalid-config", distanceMeters: Infinity, displayDistanceMeters: Infinity };
   }
 
   const distanceMeters = calculateDistanceMeters(
@@ -118,12 +124,14 @@ export function evaluateGeofence(
   );
 
   if (accuracyMeters > config.maxAccuracyMeters) {
-    return { status: "poor-accuracy", distanceMeters };
+    return { status: "poor-accuracy", distanceMeters, displayDistanceMeters: Math.round(distanceMeters) };
   }
 
+  const inside = distanceMeters <= config.radiusMeters;
   return {
-    status: distanceMeters <= config.radiusMeters ? "inside" : "outside",
+    status: inside ? "inside" : "outside",
     distanceMeters,
+    displayDistanceMeters: inside ? Math.round(distanceMeters) : Math.ceil(distanceMeters),
   };
 }
 

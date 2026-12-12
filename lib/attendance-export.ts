@@ -4,6 +4,7 @@
 // Supports PDF Export (clean multi-page college report format with SVG logo, Distance removed, Room No)
 // and Real Excel (.xlsx) Export using SheetJS.
 import * as XLSX from "xlsx";
+import { getAttendanceDate } from "@/lib/attendance-date";
 
 export interface ExportAttendanceRecord {
   studentName: string;
@@ -99,7 +100,7 @@ export function exportAttendanceToExcel(
     return;
   }
 
-  const dateTag = records[0]?.date || new Date().toISOString().slice(0, 10);
+  const dateTag = records[0]?.date || getAttendanceDate();
   const finalFilename = filename || `OASYS-Attendance-Report-${dateTag}.xlsx`;
 
   const rows = records.map((r, index) => ({
@@ -157,7 +158,7 @@ export function exportAttendanceToPdf(
   const opts: ExportPdfOptions =
     typeof options === "string" ? { selectedDate: options } : options || {};
 
-  const selectedDate = opts.selectedDate || records[0]?.date || new Date().toISOString().slice(0, 10);
+  const selectedDate = opts.selectedDate || records[0]?.date || getAttendanceDate();
   
   // Format selected date nicely
   const parsedDate = new Date(selectedDate + "T00:00:00");

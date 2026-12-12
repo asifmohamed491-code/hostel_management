@@ -12,6 +12,7 @@ import {
 } from "@/components/icons/QuickActionIcons";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { exportAttendanceToExcel, exportAttendanceToPdf } from "@/lib/attendance-export";
+import { getAttendanceDate } from "@/lib/attendance-date";
 
 export interface QuickActionItem {
   id: string;
@@ -229,7 +230,7 @@ export function QuickActionsPanel() {
 
         exportAttendanceToExcel(
           data.allRecordsForExport || records,
-          `OASYS-Attendance-Report-${data.date || new Date().toISOString().slice(0, 10)}.xlsx`
+          `OASYS-Attendance-Report-${data.date || getAttendanceDate()}.xlsx`
         );
       } catch (err) {
         alert(err instanceof Error ? err.message : "Export failed.");

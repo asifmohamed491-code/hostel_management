@@ -86,7 +86,19 @@ interface GeoExtra {
   allowedRadius?: number;
   accuracy?: number;
   maxAccuracy?: number;
+  /** Optional overrides for the generic "error" screen (auth expiry, geofence not configured…) */
+  title?: string;
+  message?: string;
 }
+
+const AUTH_EXPIRED_EXTRA: GeoExtra = {
+  title: "Login Session Expired",
+  message: "Your login session has expired. Please log in again to mark attendance.",
+};
+const GEOFENCE_NOT_CONFIGURED_EXTRA: GeoExtra = {
+  title: "Location Verification Unavailable",
+  message: "Hostel location verification has not been configured. Please contact your warden or administrator.",
+};
 
 /* ═══════════════════════════════════════════════════════════════════ */
 /* STEP 1: CHECKING ACTIVE WARDEN SESSION                              */
@@ -114,8 +126,150 @@ function CheckingSessionStage() {
 const GPS_ACQUISITION_WINDOW_MS = 25000;  // 25 s max window to collect readings
 const GPS_MIN_READINGS_BEFORE_ACCEPT = 2; // wait for at least 2 readings before accepting
 const GPS_TARGET_ACCURACY_M = 80;         // eagerly accept if we hit this or better
-const GPS_MAX_USABLE_ACCURACY_M = 200;    // readings worse than this are discarded
 const GPS_WATCH_TIMEOUT_MS = 10000;       // per-position watchPosition timeout
+
+type LocationFailure = "permission-denied" | "position-unavailable" | "location-timeout";
+
+interface LocationProgress {
+  text: string;
+  readings: number;
+  bestAccuracy: number | null;
+}
+
+/**
+ * Acquires a FRESH GPS fix (maximumAge: 0 → the browser may not return a cached position).
+ * Collects readings for up to GPS_ACQUISITION_WINDOW_MS and returns the most accurate one.
+ *
+ * Used twice: (1) the initial location check and (2) immediately before the attendance is
+ * submitted, so the coordinates sent to /api/attendance/mark are always current.
+ *
+ * Exactly one of onSuccess / onFailure fires (never after cancel). Returns a cancel function.
+ */
+function startLocationAcquisition(
+  handlers: {
+    onProgress?: (progress: LocationProgress) => void;
+    onSuccess: (coords: Coords) => void;
+    onFailure: (reason: LocationFailure) => void;
+  },
+  // The initial check waits for 2 readings (cold GPS). The pre-submit re-check passes 1: the GPS
+  // is already warm, the QR is time-limited, and accuracy + geofence are still fully evaluated.
+  minReadings: number = GPS_MIN_READINGS_BEFORE_ACCEPT
+): () => void {
+  if (typeof window === "undefined" || !navigator.geolocation) {
+    handlers.onFailure("position-unavailable");
+    return () => undefined;
+  }
+
+  let cancelled = false;
+  let settled = false;
+  let watchId: number | null = null;
+  let windowTimer: ReturnType<typeof setTimeout> | null = null;
+  let positionUnavailable = false;
+  const readings: Array<{ lat: number; lng: number; acc: number }> = [];
+
+  const bestAccuracy = () =>
+    readings.length ? Math.round(readings.reduce((m, r) => (r.acc < m ? r.acc : m), Infinity)) : null;
+
+  const report = (text: string) => {
+    if (!cancelled) handlers.onProgress?.({ text, readings: readings.length, bestAccuracy: bestAccuracy() });
+  };
+
+  const stopWatching = () => {
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    if (windowTimer !== null) {
+      clearTimeout(windowTimer);
+      windowTimer = null;
+    }
+  };
+
+  const succeed = () => {
+    if (cancelled || settled || readings.length === 0) return;
+    settled = true;
+    stopWatching();
+    const best = [...readings].sort((x, y) => x.acc - y.acc)[0]!;
+    handlers.onSuccess({ latitude: best.lat, longitude: best.lng, accuracy: best.acc });
+  };
+
+  const fail = (reason: LocationFailure) => {
+    if (cancelled || settled) return;
+    settled = true;
+    stopWatching();
+    handlers.onFailure(reason);
+  };
+
+  report("Requesting location access…");
+
+  // When the window ends, use the best reading we have (even if below target accuracy) —
+  // the accuracy/geofence evaluation decides whether it is good enough.
+  windowTimer = setTimeout(() => {
+    if (readings.length > 0) succeed();
+    else fail(positionUnavailable ? "position-unavailable" : "location-timeout");
+  }, GPS_ACQUISITION_WINDOW_MS);
+
+  watchId = navigator.geolocation.watchPosition(
+    (position) => {
+      if (cancelled || settled) return;
+      const acc = position.coords.accuracy;
+      // Poor readings are kept (not silently dropped) so the student sees "Low GPS Accuracy"
+      // with the real number instead of a misleading timeout.
+      readings.push({ lat: position.coords.latitude, lng: position.coords.longitude, acc });
+      report(`Getting precise location… (${Math.round(acc)}m accuracy)`);
+      if (acc <= GPS_TARGET_ACCURACY_M && readings.length >= minReadings) {
+        succeed();
+      }
+    },
+    (error) => {
+      if (cancelled || settled) return;
+      if (error.code === error.PERMISSION_DENIED) {
+        fail("permission-denied");
+      } else if (error.code === error.POSITION_UNAVAILABLE) {
+        // Can be transient — the acquisition window decides final failure.
+        positionUnavailable = true;
+        report("GPS signal weak — keep trying…");
+      } else if (error.code === error.TIMEOUT) {
+        // watchPosition timeout is per-call; keep watching until the window ends.
+        report("GPS still acquiring — please wait…");
+      }
+    },
+    { enableHighAccuracy: true, timeout: GPS_WATCH_TIMEOUT_MS, maximumAge: 0 }
+  );
+
+  return () => {
+    cancelled = true;
+    stopWatching();
+  };
+}
+
+type GeofenceOutcome =
+  | { ok: true; distanceMeters: number }
+  | { ok: false; stage: Stage; extra?: GeoExtra };
+
+/** Maps a location fix to the student-facing result using the shared evaluateGeofence(). */
+function checkCoordsAgainstGeofence(coords: Coords, cfg: GeofenceConfig | null): GeofenceOutcome {
+  if (!cfg) return { ok: false, stage: "error" };
+  const result = evaluateGeofence(coords.latitude, coords.longitude, coords.accuracy, cfg);
+  switch (result.status) {
+    case "inside":
+      return { ok: true, distanceMeters: result.displayDistanceMeters };
+    case "outside":
+      return {
+        ok: false,
+        stage: "out-of-bounds",
+        extra: { distanceMeters: result.displayDistanceMeters, allowedRadius: cfg.radiusMeters },
+      };
+    case "poor-accuracy":
+      return {
+        ok: false,
+        stage: "poor-accuracy",
+        extra: { accuracy: Math.round(coords.accuracy), maxAccuracy: cfg.maxAccuracyMeters },
+      };
+    default: // invalid-config
+      return { ok: false, stage: "error", extra: GEOFENCE_NOT_CONFIGURED_EXTRA };
+  }
+}
 
 function CheckingLocationStage({
   geofence,
@@ -130,8 +284,8 @@ function CheckingLocationStage({
   const [readingCount, setReadingCount] = useState(0);
   const [bestAccuracy, setBestAccuracy] = useState<number | null>(null);
 
-  // The GPS effect below runs once per mount, so it must read the latest callbacks and
-  // geofence config through refs instead of capturing first-render closures.
+  // The GPS effect runs once per mount, so it reads the latest callbacks / geofence config
+  // through refs instead of capturing first-render closures.
   const onVerifiedRef = useRef(onVerified);
   const onErrorRef = useRef(onError);
   const geofenceRef = useRef(geofence);
@@ -142,163 +296,20 @@ function CheckingLocationStage({
   }, [onVerified, onError, geofence]);
 
   useEffect(() => {
-    let cancelled = false;
-    let watchId: number | null = null;
-    let windowTimer: ReturnType<typeof setTimeout> | null = null;
-    let permissionDenied = false;
-    let positionUnavailable = false;
-    let gotAnyReading = false;
-
-    // Accumulated readings — we pick the best by accuracy
-    const readings: Array<{ lat: number; lng: number; acc: number }> = [];
-
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      onErrorRef.current("position-unavailable");
-      return;
-    }
-
-    function getBestReading() {
-      if (readings.length === 0) return null;
-      // Sort by accuracy ascending (lower = better)
-      const sorted = [...readings].sort((a, b) => a.acc - b.acc);
-      return sorted[0];
-    }
-
-    function commitBestReading() {
-      const best = getBestReading();
-      if (!best) return false;
-      if (cancelled) return true;
-
-      const coords: Coords = {
-        latitude: best.lat,
-        longitude: best.lng,
-        accuracy: best.acc,
-      };
-
-      const cfg = geofenceRef.current;
-      if (!cfg) {
-        onErrorRef.current("error");
-        return true;
-      }
-
-      // Same decision function the backend uses (accuracy first, then distance <= radius).
-      // The backend still re-checks independently on /api/attendance/mark.
-      const result = evaluateGeofence(coords.latitude, coords.longitude, coords.accuracy, cfg);
-
-      switch (result.status) {
-        case "poor-accuracy":
-          onErrorRef.current("poor-accuracy", {
-            accuracy: Math.round(coords.accuracy),
-            maxAccuracy: cfg.maxAccuracyMeters,
-          });
-          break;
-        case "outside":
-          onErrorRef.current("out-of-bounds", {
-            distanceMeters: Math.round(result.distanceMeters),
-            allowedRadius: cfg.radiusMeters,
-          });
-          break;
-        case "inside":
-          onVerifiedRef.current(coords, Math.round(result.distanceMeters));
-          break;
-        default:
-          // invalid-config: hostel location/radius not configured → cannot verify
-          onErrorRef.current("error");
-      }
-      return true;
-    }
-
-    function finalize() {
-      if (cancelled) return;
-      // Stop the watcher
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
-      }
-      if (windowTimer !== null) {
-        clearTimeout(windowTimer);
-        windowTimer = null;
-      }
-    }
-
-    function onPosition(position: GeolocationPosition) {
-      if (cancelled) return;
-      const acc = position.coords.accuracy;
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
-
-      // Discard clearly unusable readings
-      if (acc > GPS_MAX_USABLE_ACCURACY_M * 3) return;
-
-      gotAnyReading = true;
-      readings.push({ lat, lng, acc });
-      setReadingCount(readings.length);
-      setBestAccuracy(Math.round(readings.reduce((a, b) => (b.acc < a ? b.acc : a), Infinity)));
-      setStatusText(`Getting precise location… (${Math.round(acc)}m accuracy)`);
-
-      // If we have a good-enough reading and at least minimum samples, commit early
-      if (acc <= GPS_TARGET_ACCURACY_M && readings.length >= GPS_MIN_READINGS_BEFORE_ACCEPT) {
-        finalize();
-        commitBestReading();
-      }
-    }
-
-    function onWatchError(error: GeolocationPositionError) {
-      if (cancelled) return;
-      if (error.code === error.PERMISSION_DENIED) {
-        permissionDenied = true;
-        finalize();
-        onErrorRef.current("permission-denied");
-      } else if (error.code === error.POSITION_UNAVAILABLE) {
-        positionUnavailable = true;
-        // Don't fail immediately — position unavailable can be transient.
-        // The acquisition window timer will handle final failure.
-        setStatusText("GPS signal weak — keep trying…");
-      } else if (error.code === error.TIMEOUT) {
-        // watchPosition timeout is per-call; don't fail — keep watching
-        setStatusText("GPS still acquiring — please wait…");
-      }
-    }
-
-    // Start the acquisition window — when it expires, commit the best reading we have
-    windowTimer = setTimeout(() => {
-      if (cancelled) return;
-      finalize();
-
-      if (permissionDenied) return; // already handled above
-
-      if (!gotAnyReading) {
-        // Never got any reading at all
-        if (positionUnavailable) {
-          onErrorRef.current("position-unavailable");
-        } else {
-          onErrorRef.current("location-timeout");
-        }
-        return;
-      }
-
-      // Commit the best reading we have, even if below target accuracy
-      commitBestReading();
-    }, GPS_ACQUISITION_WINDOW_MS);
-
-    setStatusText("Requesting location access…");
-
-    watchId = navigator.geolocation.watchPosition(
-      onPosition,
-      onWatchError,
-      {
-        enableHighAccuracy: true,
-        timeout: GPS_WATCH_TIMEOUT_MS,
-        maximumAge: 0,
-      }
-    );
-
-    return () => {
-      cancelled = true;
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      if (windowTimer !== null) clearTimeout(windowTimer);
-    };
-  // Runs once per mount; callbacks/config are read via refs above.
+    return startLocationAcquisition({
+      onProgress: (p) => {
+        setStatusText(p.text);
+        setReadingCount(p.readings);
+        setBestAccuracy(p.bestAccuracy);
+      },
+      onSuccess: (coords) => {
+        // Evaluated immediately: outside / poor accuracy never reach "Location Verified".
+        const outcome = checkCoordsAgainstGeofence(coords, geofenceRef.current);
+        if (outcome.ok) onVerifiedRef.current(coords, outcome.distanceMeters);
+        else onErrorRef.current(outcome.stage, outcome.extra);
+      },
+      onFailure: (reason) => onErrorRef.current(reason),
+    });
   }, []);
 
   return (
@@ -437,9 +448,11 @@ function ScanQrStage({
           { facingMode: "environment" },
           {
             fps: 10,
-            // Scan box scales with the preview instead of a fixed 220px.
+            // Scan box scales with the preview instead of a fixed 220px. ~85% of the short edge
+            // keeps a similar framing tolerance to the original (220px in a ~240px-high view);
+            // only this central region is decoded, so a smaller box would be less forgiving.
             qrbox: (viewfinderWidth, viewfinderHeight) => {
-              const edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.7);
+              const edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.85);
               return { width: edge, height: edge };
             },
             videoConstraints: QR_VIDEO_CONSTRAINTS,
@@ -530,95 +543,113 @@ function ScanQrStage({
 /* STEP 5: VERIFYING ATTENDANCE (backend call with GPS and QR payload) */
 /* ═══════════════════════════════════════════════════════════════════ */
 function VerifyingStage({
-  coords,
   qrToken,
+  geofence,
   onResult,
 }: {
-  coords: Coords | null;
   qrToken: string;
+  geofence: GeofenceConfig | null;
   onResult: (stage: Stage, data?: AttendanceResult, extra?: GeoExtra) => void;
 }) {
-  const [steps, setSteps] = useState([
-    { label: "GPS location verified", done: true },
-    { label: "Active attendance session found", done: false },
-    { label: "Validating geofence & attendance", done: false },
-    { label: "Recording attendance", done: false },
-  ]);
+  // Real progress, driven by what is actually happening (no timers):
+  //   "locating"   → re-acquiring a fresh GPS fix (the one from the first check may be stale)
+  //   "submitting" → POST /api/attendance/mark with the FRESH coordinates + scanned QR token
+  const [phase, setPhase] = useState<"locating" | "submitting">("locating");
+  const [locationText, setLocationText] = useState("Re-checking your current location…");
+
+  const geofenceRef = useRef(geofence);
+  const onResultRef = useRef(onResult);
+  useEffect(() => {
+    geofenceRef.current = geofence;
+    onResultRef.current = onResult;
+  }, [geofence, onResult]);
 
   useEffect(() => {
     let cancelled = false;
+    let controller: AbortController | null = null;
 
-    async function verify() {
-      // Step 2: session check simulation step in UI
-      await delay(600);
-      if (cancelled) return;
-      setSteps((s) => s.map((st, i) => (i === 1 ? { ...st, done: true } : st)));
-
-      // Step 3: validation step
-      await delay(500);
-      if (cancelled) return;
-      setSteps((s) => s.map((st, i) => (i === 2 ? { ...st, done: true } : st)));
-
-      // Step 4: Call backend with real GPS coordinates
+    async function submit(coords: Coords) {
+      controller = new AbortController();
       try {
-        const payload = coords
-          ? {
-              latitude: coords.latitude,
-              longitude: coords.longitude,
-              accuracy: coords.accuracy,
-              qrToken,
-            }
-          : {};
-
         const res = await fetch("/api/attendance/mark", {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          signal: controller.signal,
+          body: JSON.stringify({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracy: coords.accuracy,
+            qrToken,
+          }),
         });
-
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (cancelled) return;
-
-        setSteps((s) => s.map((st, i) => (i === 3 ? { ...st, done: true } : st)));
-        await delay(400);
-        if (cancelled) return;
+        const report = onResultRef.current;
 
         if (res.status === 201) {
-          onResult("success", data.record);
-        } else if (data.code === "ALREADY_MARKED") {
-          onResult("already-marked", data.record);
-        } else if (data.code === "OUT_OF_BOUNDS") {
-          onResult("out-of-bounds", undefined, {
+          report("success", data?.record);
+        } else if (res.status === 401 || data?.code === "AUTH_EXPIRED" || data?.code === "UNAUTHORIZED") {
+          report("error", undefined, AUTH_EXPIRED_EXTRA);
+        } else if (data?.code === "ALREADY_MARKED") {
+          report("already-marked", data.record);
+        } else if (data?.code === "OUT_OF_BOUNDS") {
+          report("out-of-bounds", undefined, {
             distanceMeters: data.distanceMeters,
             allowedRadius: data.allowedRadius,
           });
-        } else if (data.code === "POOR_GPS_ACCURACY") {
-          onResult("poor-accuracy", undefined, {
+        } else if (data?.code === "POOR_GPS_ACCURACY") {
+          report("poor-accuracy", undefined, {
             accuracy: data.accuracy,
             maxAccuracy: data.maxAllowedAccuracy,
           });
-        } else if (data.code === "LOCATION_REQUIRED") {
-          onResult("permission-denied");
-        } else if (data.code === "INVALID_QR") {
-          onResult("invalid-qr");
-        } else if (data.code === "SESSION_EXPIRED") {
-          onResult("session-expired");
-        } else if (data.code === "NO_SESSION") {
-          onResult("no-session");
+        } else if (data?.code === "LOCATION_REQUIRED") {
+          report("permission-denied");
+        } else if (data?.code === "INVALID_QR") {
+          report("invalid-qr");
+        } else if (data?.code === "SESSION_EXPIRED") {
+          report("session-expired");
+        } else if (data?.code === "GEOFENCE_NOT_CONFIGURED") {
+          report("error", undefined, GEOFENCE_NOT_CONFIGURED_EXTRA);
         } else {
-          onResult("error");
+          report("error");
         }
       } catch {
-        if (!cancelled) onResult("error");
+        if (!cancelled) onResultRef.current("error");
       }
     }
 
-    verify();
+    // Step 1: always take a NEW location fix right before submitting. The reading from the
+    // initial check is never reused — the student may have walked away since then.
+    const cancelAcquisition = startLocationAcquisition({
+      onProgress: (p) => setLocationText(p.text),
+      onFailure: (reason) => onResultRef.current(reason),
+      onSuccess: (coords) => {
+        if (cancelled) return;
+        // Instant feedback on the fresh fix. The backend re-evaluates the same coordinates and
+        // remains the final authority.
+        const outcome = checkCoordsAgainstGeofence(coords, geofenceRef.current);
+        if (!outcome.ok) {
+          onResultRef.current(outcome.stage, undefined, outcome.extra);
+          return;
+        }
+        setPhase("submitting");
+        void submit(coords);
+      },
+    }, 1);
+
     return () => {
       cancelled = true;
+      cancelAcquisition();
+      controller?.abort();
     };
-  }, [coords, onResult, qrToken]);
+  }, [qrToken]);
+
+  const steps = [
+    { label: locationText, done: phase === "submitting", active: phase === "locating" },
+    { label: "Validating QR code & hostel geofence", done: false, active: phase === "submitting" },
+    { label: "Recording attendance", done: false, active: false },
+  ];
 
   return (
     <StageCard>
@@ -635,27 +666,25 @@ function VerifyingStage({
               Verify Attendance
             </h2>
             <p className="mt-1.5 text-[14px] font-medium text-heading/55 sm:text-[15px]">
-              Checking today&apos;s active attendance session & hostel geofence…
+              Re-checking your location and submitting your attendance. Please stay where you are…
             </p>
           </div>
 
           {/* Verification steps */}
           <div className="flex flex-col gap-3">
-            {steps.map((step) => (
+            {steps.map((step, i) => (
               <div
-                key={step.label}
+                key={i}
                 className="flex items-center gap-3 text-[13px] font-semibold sm:text-[14px]"
               >
                 {step.done ? (
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+                ) : step.active ? (
+                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary/60" />
                 ) : (
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary/40" />
+                  <CircleDot className="h-5 w-5 shrink-0 text-heading/20" />
                 )}
-                <span
-                  className={
-                    step.done ? "text-heading/70" : "text-heading/40"
-                  }
-                >
+                <span className={step.done || step.active ? "text-heading/70" : "text-heading/35"}>
                   {step.label}
                 </span>
               </div>
@@ -894,7 +923,7 @@ function UnavailableStage({
       iconColor: "text-amber-500",
       iconBg: "bg-amber-500/10",
       title: "Attendance QR Expired",
-      desc: "Attendance QR has expired.",
+      desc: "This attendance session has ended or expired. Please ask your warden to start a new attendance session, then try again.",
     },
     "out-of-bounds": {
       icon: Navigation,
@@ -956,6 +985,8 @@ function UnavailableStage({
 
   const c = config[type] || config.error;
   const Icon = c.icon;
+  const title = extra?.title ?? c.title;
+  const desc = extra?.message ?? c.desc;
 
   return (
     <StageCard className="animate-fade-up">
@@ -967,10 +998,10 @@ function UnavailableStage({
         <div className="flex flex-1 flex-col gap-4">
           <div>
             <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">
-              {c.title}
+              {title}
             </h2>
             <p className="mt-2 max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
-              {c.desc}
+              {desc}
             </p>
             {type === "poor-accuracy" && (extra?.accuracy ?? 0) >= 1000 && (
               <p className="mt-2 max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
@@ -1053,11 +1084,6 @@ function StageCard({
   );
 }
 
-/* ── Delay helper ─────────────────────────────────────────────────── */
-function delay(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms));
-}
-
 /* ═══════════════════════════════════════════════════════════════════ */
 /* MAIN ORCHESTRATOR                                                */
 /* ═══════════════════════════════════════════════════════════════════ */
@@ -1084,6 +1110,11 @@ export function StudentAttendance() {
         cache: "no-store",
       });
       if (isCancelled()) return;
+      if (res.status === 401) {
+        setGeoExtra(AUTH_EXPIRED_EXTRA);
+        setStage("error");
+        return;
+      }
       if (!res.ok) {
         setStage("error");
         return;
@@ -1096,9 +1127,11 @@ export function StudentAttendance() {
       if (data.studentRecord) {
         setRecord(data.studentRecord);
         setStage("already-marked");
-      } else if (!data.hasActiveSession) {
+      } else if (!data.session) {
+        // The warden has not started attendance today
         setStage("no-session");
-      } else if (!data.session?.active || data.session.expired) {
+      } else if (!data.hasActiveSession || !data.session.active || data.session.expired) {
+        // A session exists but is expired/inactive (previously unreachable: it was shown as "no session")
         setStage("session-expired");
       } else {
         setStage("checking-location");
@@ -1123,35 +1156,21 @@ export function StudentAttendance() {
   }, []);
 
   const handleLocationError = useCallback((errorStage: Stage, extra?: GeoExtra) => {
-    if (extra) setGeoExtra(extra);
+    setGeoExtra(extra);
     setStage(errorStage);
   }, []);
 
   const handleContinueToVerify = useCallback(() => {
     // Defence in depth: never open the scanner unless the verified reading is still inside.
-    if (!coords || !geofence) {
+    // (The location is checked AGAIN with a fresh GPS fix right before submission.)
+    if (!coords) {
       setStage("error");
       return;
     }
-    const check = evaluateGeofence(coords.latitude, coords.longitude, coords.accuracy, geofence);
-    if (check.status === "outside") {
-      setGeoExtra({
-        distanceMeters: Math.round(check.distanceMeters),
-        allowedRadius: geofence.radiusMeters,
-      });
-      setStage("out-of-bounds");
-      return;
-    }
-    if (check.status === "poor-accuracy") {
-      setGeoExtra({
-        accuracy: Math.round(coords.accuracy),
-        maxAccuracy: geofence.maxAccuracyMeters,
-      });
-      setStage("poor-accuracy");
-      return;
-    }
-    if (check.status !== "inside") {
-      setStage("error");
+    const outcome = checkCoordsAgainstGeofence(coords, geofence);
+    if (!outcome.ok) {
+      setGeoExtra(outcome.extra);
+      setStage(outcome.stage);
       return;
     }
     setStage("scanning-qr");
@@ -1170,7 +1189,7 @@ export function StudentAttendance() {
   const handleVerifyResult = useCallback(
     (resultStage: Stage, data?: AttendanceResult, extra?: GeoExtra) => {
       if (data) setRecord(data);
-      if (extra) setGeoExtra(extra);
+      setGeoExtra(extra);
       setStage(resultStage);
     },
     []
@@ -1232,7 +1251,7 @@ export function StudentAttendance() {
         )}
 
         {stage === "verifying" && (
-          <VerifyingStage coords={coords} qrToken={qrToken} onResult={handleVerifyResult} />
+          <VerifyingStage qrToken={qrToken} geofence={geofence} onResult={handleVerifyResult} />
         )}
 
         {stage === "success" && (

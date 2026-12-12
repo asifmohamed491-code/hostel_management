@@ -19,6 +19,7 @@ import { Room } from "@/models/Room";
 import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { AttendanceSession } from "@/models/AttendanceSession";
 import { Notification } from "@/models/Notification";
+import { getAttendanceWeekDates } from "@/lib/attendance-date";
 
 function formatRelativeTime(date: Date, now: Date): string {
   const diffMs = now.getTime() - date.getTime();
@@ -209,18 +210,12 @@ export async function GET(request: NextRequest) {
     }));
 
     // 9. Attendance Analytics (Mon - Sun of current week)
-    const currentDayOfWeek = now.getDay(); // 0: Sun, 1: Mon...
-    const mondayOffset = currentDayOfWeek === 0 ? -6 : 1 - currentDayOfWeek;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + mondayOffset);
-    monday.setHours(0, 0, 0, 0);
-
     const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    // IST business dates (Monday first); the old server-local/UTC mix shifted days on IST servers.
+    const weekDates = getAttendanceWeekDates(now, dayLabels.length);
     const attendanceAnalytics = await Promise.all(
       dayLabels.map(async (label, index) => {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + index);
-        const dateStr = d.toISOString().slice(0, 10);
+        const dateStr = weekDates[index];
 
         const [presentCount, lateCount, absentCount] = await Promise.all([
           AttendanceRecord.countDocuments({
