@@ -93,7 +93,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Rules & Regulations",
-        href: "/dashboard/rules",
+        href: "/dashboard/warden/rules-regulations",
         icon: BookOpenCheck,
       },
       { label: "Food Menu", href: "/dashboard/warden/food-menu", icon: UtensilsCrossed },
@@ -233,7 +233,7 @@ const STUDENT_NAV_SECTIONS: NavSection[] = [
       },
       {
         label: "Rules & Regulations",
-        href: "/dashboard/student/rules",
+        href: "/dashboard/student/rules-regulations",
         icon: BookOpenCheck,
       },
     ],
