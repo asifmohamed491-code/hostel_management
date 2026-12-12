@@ -5,8 +5,9 @@
 // 1. Authenticated student session (JWT)
 // 2. No duplicate attendance marked today
 // 3. Active, unexpired Warden attendance session
-// 4. Valid GPS payload & acceptable accuracy (<= 150m)
-// 5. Server-side Haversine geofence calculation (<= 320m)
+// 4. Valid GPS payload & acceptable accuracy (HOSTEL_MAX_ACCURACY_METERS)
+// 5. Server-side Haversine geofence calculation (<= HOSTEL_RADIUS_METERS),
+//    using the same evaluateGeofence() the student UI uses for instant feedback
 // 6. Creates notifications for the student & wardens
 import { NextRequest, NextResponse } from "next/server";
 
@@ -17,7 +18,7 @@ import { AttendanceSession } from "@/models/AttendanceSession";
 import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
-import { HOSTEL_GEOFENCE, calculateDistanceMeters } from "@/lib/constants/geofence";
+import { HOSTEL_GEOFENCE, getHostelGeofence, evaluateGeofence } from "@/lib/constants/geofence";
 
 function getTodayString(): string {
   return new Date().toISOString().slice(0, 10);
@@ -201,7 +202,22 @@ export async function POST(request: NextRequest) {
     }
 
     // â”€â”€ 11. Check GPS accuracy threshold â”€â”€
-    if (accuracy > HOSTEL_GEOFENCE.maxAccuracyMeters) {
+    const geofenceConfig = getHostelGeofence();
+    const geofenceResult = evaluateGeofence(latitude, longitude, accuracy, geofenceConfig);
+
+    // Fail closed if the hostel location / radius is not configured on the server
+    if (geofenceResult.status === "invalid-config") {
+      console.error("Hostel geofence is not configured (HOSTEL_LATITUDE/LONGITUDE/RADIUS_METERS).");
+      return NextResponse.json(
+        {
+          code: "GEOFENCE_NOT_CONFIGURED",
+          message: "Attendance location verification is not configured. Please contact the warden.",
+        },
+        { status: 503 }
+      );
+    }
+
+    if (geofenceResult.status === "poor-accuracy") {
       return NextResponse.json(
         {
           code: "POOR_GPS_ACCURACY",
@@ -214,16 +230,11 @@ export async function POST(request: NextRequest) {
     }
 
     // â”€â”€ 12. Server-side Haversine distance calculation â”€â”€
-    const distanceMeters = calculateDistanceMeters(
-      latitude,
-      longitude,
-      HOSTEL_GEOFENCE.latitude,
-      HOSTEL_GEOFENCE.longitude
-    );
+    const distanceMeters = geofenceResult.distanceMeters;
     const roundedDistance = Math.round(distanceMeters);
 
     // â”€â”€ 13. Geofence radius check â”€â”€
-    if (distanceMeters > HOSTEL_GEOFENCE.radiusMeters) {
+    if (geofenceResult.status === "outside") {
       return NextResponse.json(
         {
           code: "OUT_OF_BOUNDS",

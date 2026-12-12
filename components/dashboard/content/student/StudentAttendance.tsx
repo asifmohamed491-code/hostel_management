@@ -1,16 +1,19 @@
 // components/dashboard/content/student/StudentAttendance.tsx
 //
-// Full student attendance flow with real browser GPS & server-authoritative geofencing.
-// NO camera, NO QR scanning.
+// Full student attendance flow with real browser GPS, QR scanning & server-authoritative geofencing.
 //
 // ─── FLOW ────────────────────────────────────────────────────────────
-//   1. Check location via navigator.geolocation.watchPosition (25s acquisition window)
+//   1. GET /api/attendance/status → is a Warden session active? (+ geofence config)
+//   2. Location check via navigator.geolocation.watchPosition (25s acquisition window)
 //      Collects multiple readings, picks the best by lowest accuracy value.
 //      Accepts early once accuracy ≤ 80m and ≥ 2 readings collected.
-//   2. Location acquired → displays actual measured distance & allowed 320m radius
-//   3. Student clicks "Continue" → POST /api/attendance/mark with { latitude, longitude, accuracy }
-//   4. Backend validates session, calculates Haversine distance, checks geofence & duplicate
-//   5. Success / Already Marked / Out of Bounds / Poor Accuracy / No Session / Expired
+//   3. The reading is evaluated IMMEDIATELY with evaluateGeofence() (shared with the
+//      backend): inside → "Location Verified"; outside → "Outside Hostel Geofence";
+//      poor accuracy → "Low GPS Accuracy". Failed checks never reach the QR scanner.
+//   4. Student scans the Warden QR (rear camera, high-resolution constraints)
+//   5. POST /api/attendance/mark with { latitude, longitude, accuracy, qrToken }
+//   6. Backend independently re-validates session, QR, duplicate, accuracy & geofence
+//   7. Success / Already Marked / Out of Bounds / Poor Accuracy / No Session / Expired
 // ─────────────────────────────────────────────────────────────────────
 
 "use client";
@@ -36,10 +39,12 @@ import {
   RotateCcw,
   Navigation,
   QrCode,
+  CameraOff,
 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { calculateDistanceMeters, type GeofenceConfig } from "@/lib/constants/geofence";
-import { Html5Qrcode } from "html5-qrcode";
+import { evaluateGeofence, type GeofenceConfig } from "@/lib/constants/geofence";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
+
 type Stage =
   | "checking-session"
   | "checking-location"
@@ -53,6 +58,7 @@ type Stage =
   | "out-of-bounds"
   | "poor-accuracy"
   | "invalid-qr"
+  | "camera-error"
   | "permission-denied"
   | "position-unavailable"
   | "location-timeout"
@@ -124,6 +130,17 @@ function CheckingLocationStage({
   const [readingCount, setReadingCount] = useState(0);
   const [bestAccuracy, setBestAccuracy] = useState<number | null>(null);
 
+  // The GPS effect below runs once per mount, so it must read the latest callbacks and
+  // geofence config through refs instead of capturing first-render closures.
+  const onVerifiedRef = useRef(onVerified);
+  const onErrorRef = useRef(onError);
+  const geofenceRef = useRef(geofence);
+  useEffect(() => {
+    onVerifiedRef.current = onVerified;
+    onErrorRef.current = onError;
+    geofenceRef.current = geofence;
+  }, [onVerified, onError, geofence]);
+
   useEffect(() => {
     let cancelled = false;
     let watchId: number | null = null;
@@ -136,7 +153,7 @@ function CheckingLocationStage({
     const readings: Array<{ lat: number; lng: number; acc: number }> = [];
 
     if (typeof window === "undefined" || !navigator.geolocation) {
-      onError("position-unavailable");
+      onErrorRef.current("position-unavailable");
       return;
     }
 
@@ -150,37 +167,43 @@ function CheckingLocationStage({
     function commitBestReading() {
       const best = getBestReading();
       if (!best) return false;
+      if (cancelled) return true;
 
       const coords: Coords = {
         latitude: best.lat,
         longitude: best.lng,
         accuracy: best.acc,
       };
-      const targetLat = geofence?.latitude ?? 0;
-      const targetLng = geofence?.longitude ?? 0;
-      const distance = calculateDistanceMeters(
-        coords.latitude,
-        coords.longitude,
-        targetLat,
-        targetLng
-      );
-      const roundedDistance = Math.round(distance);
 
-      if (!cancelled) {
-        // NOTE: We do NOT pre-reject out-of-bounds or poor-accuracy here.
-        // We forward the best coordinates we have to the backend, which performs
-        // the authoritative Haversine + accuracy check server-side.
-        // We only pre-reject if accuracy is still above our server-side threshold,
-        // because the backend would reject it anyway.
-        const maxAcc = geofence?.maxAccuracyMeters ?? GPS_MAX_USABLE_ACCURACY_M;
-        if (coords.accuracy > maxAcc) {
-          onError("poor-accuracy", {
+      const cfg = geofenceRef.current;
+      if (!cfg) {
+        onErrorRef.current("error");
+        return true;
+      }
+
+      // Same decision function the backend uses (accuracy first, then distance <= radius).
+      // The backend still re-checks independently on /api/attendance/mark.
+      const result = evaluateGeofence(coords.latitude, coords.longitude, coords.accuracy, cfg);
+
+      switch (result.status) {
+        case "poor-accuracy":
+          onErrorRef.current("poor-accuracy", {
             accuracy: Math.round(coords.accuracy),
-            maxAccuracy: maxAcc,
+            maxAccuracy: cfg.maxAccuracyMeters,
           });
-          return true;
-        }
-        onVerified(coords, roundedDistance);
+          break;
+        case "outside":
+          onErrorRef.current("out-of-bounds", {
+            distanceMeters: Math.round(result.distanceMeters),
+            allowedRadius: cfg.radiusMeters,
+          });
+          break;
+        case "inside":
+          onVerifiedRef.current(coords, Math.round(result.distanceMeters));
+          break;
+        default:
+          // invalid-config: hostel location/radius not configured → cannot verify
+          onErrorRef.current("error");
       }
       return true;
     }
@@ -225,7 +248,7 @@ function CheckingLocationStage({
       if (error.code === error.PERMISSION_DENIED) {
         permissionDenied = true;
         finalize();
-        onError("permission-denied");
+        onErrorRef.current("permission-denied");
       } else if (error.code === error.POSITION_UNAVAILABLE) {
         positionUnavailable = true;
         // Don't fail immediately — position unavailable can be transient.
@@ -247,9 +270,9 @@ function CheckingLocationStage({
       if (!gotAnyReading) {
         // Never got any reading at all
         if (positionUnavailable) {
-          onError("position-unavailable");
+          onErrorRef.current("position-unavailable");
         } else {
-          onError("location-timeout");
+          onErrorRef.current("location-timeout");
         }
         return;
       }
@@ -275,14 +298,8 @@ function CheckingLocationStage({
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       if (windowTimer !== null) clearTimeout(windowTimer);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Runs once per mount; callbacks/config are read via refs above.
   }, []);
-
-  // Separate onVerified/onError from the effect deps so they don't restart acquisition
-  const onVerifiedRef = useRef(onVerified);
-  const onErrorRef = useRef(onError);
-  useEffect(() => { onVerifiedRef.current = onVerified; }, [onVerified]);
-  useEffect(() => { onErrorRef.current = onError; }, [onError]);
 
   return (
     <StageCard>
@@ -368,6 +385,17 @@ function LocationVerifiedStage({
 
 /* ═══════════════════════════════════════════════════════════════════ */
 /* STEP 4: SCAN ACTIVE WARDEN QR                                     */
+// Camera request for the QR scanner.
+// Previously only { facingMode: "environment" } was passed with NO width/height, so the browser
+// fell back to its default stream (typically 640×480) which was then CSS-stretched → blurry.
+// These are *ideal* (not exact) constraints: the browser grants the closest the device supports
+// and never fails just because 1080p is unavailable. The granted size is read back and shown.
+const QR_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  facingMode: { ideal: "environment" }, // rear camera on phones; any camera on desktop
+  width: { ideal: 1920 },
+  height: { ideal: 1080 },
+};
+
 function ScanQrStage({
   onScanned,
   onError,
@@ -375,23 +403,103 @@ function ScanQrStage({
   onScanned: (token: string) => void;
   onError: () => void;
 }) {
-  const scannerRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [resolution, setResolution] = useState<string | null>(null);
 
   useEffect(() => {
-    const element = scannerRef.current;
-    if (!element) return;
-    const elementId = `attendance-qr-reader-${Math.random().toString(36).slice(2)}`;
-    element.id = elementId;
-    const scanner = new Html5Qrcode(elementId);
-    let stopped = false;
-    scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 220, height: 220 } }, (decodedText) => {
-      if (!stopped) onScanned(decodedText);
-    }, () => undefined).catch(() => {
-      if (!stopped) onError();
-    });
+    const host = hostRef.current;
+    if (!host) return;
+
+    let disposed = false;
+    let handled = false;
+    let started = false;
+    let scanner: Html5Qrcode | null = null;
+    let startPromise: Promise<void> = Promise.resolve();
+
+    // Each run gets its own element so a late stop()/clear() of an old scanner can never
+    // wipe the DOM of a newer one (React StrictMode mounts effects twice in development).
+    const target = document.createElement("div");
+    target.id = `attendance-qr-reader-${Math.random().toString(36).slice(2)}`;
+    host.appendChild(target);
+
+    // Defer start by one tick: in StrictMode the throw-away first mount is cleaned up
+    // synchronously, so it never opens a (second) camera stream.
+    const timer = setTimeout(() => {
+      const instance = new Html5Qrcode(target.id, {
+        verbose: false,
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      });
+      scanner = instance;
+
+      startPromise = instance
+        .start(
+          // Positional arg is required by the API; it is ignored when videoConstraints is given.
+          { facingMode: "environment" },
+          {
+            fps: 10,
+            // Scan box scales with the preview instead of a fixed 220px.
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.7);
+              return { width: edge, height: edge };
+            },
+            videoConstraints: QR_VIDEO_CONSTRAINTS,
+          },
+          (decodedText) => {
+            if (disposed || handled) return;
+            handled = true;
+            onScanned(decodedText);
+          },
+          () => undefined
+        )
+        .then(async () => {
+          started = true;
+          if (disposed) return;
+          try {
+            const settings = instance.getRunningTrackSettings();
+            if (settings.width && settings.height) {
+              const label = `${settings.width}×${settings.height}`;
+              console.info(`[attendance-qr] camera stream granted: ${label}`);
+              setResolution(label);
+            }
+            // Ask for continuous autofocus where the camera exposes it (best effort).
+            const caps = instance.getRunningTrackCapabilities() as MediaTrackCapabilities & {
+              focusMode?: string[];
+            };
+            if (caps.focusMode?.includes("continuous")) {
+              await instance.applyVideoConstraints({
+                advanced: [{ focusMode: "continuous" } as unknown as MediaTrackConstraintSet],
+              });
+            }
+          } catch {
+            // diagnostics / autofocus are optional — never fail the scan because of them
+          }
+        })
+        .catch(() => {
+          if (!disposed) onError();
+        });
+    }, 0);
+
     return () => {
-      stopped = true;
-      void scanner.stop().catch(() => undefined);
+      disposed = true;
+      clearTimeout(timer);
+      const instance = scanner;
+      // startPromise never rejects. Waiting for it guarantees stop() is not called before
+      // start() has finished, which previously left the camera running after the scanner closed.
+      void startPromise.then(async () => {
+        if (instance && started) {
+          try {
+            await instance.stop(); // stops every track → releases the camera
+          } catch {
+            // already stopped
+          }
+          try {
+            instance.clear();
+          } catch {
+            // nothing to clear
+          }
+        }
+        target.remove();
+      });
     };
   }, [onError, onScanned]);
 
@@ -406,7 +514,12 @@ function ScanQrStage({
             <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">Scan Warden QR</h2>
             <p className="mt-1.5 text-[14px] font-medium text-heading/55 sm:text-[15px]">Scan the active attendance QR displayed by your warden.</p>
           </div>
-          <div ref={scannerRef} className="w-full max-w-[320px] overflow-hidden rounded-2xl bg-white/40" />
+          <div className="w-full max-w-[420px]">
+            <div ref={hostRef} className="w-full overflow-hidden rounded-2xl bg-white/40" />
+            {resolution && (
+              <p className="mt-2 text-[11px] font-medium text-heading/35">Camera: {resolution}</p>
+            )}
+          </div>
         </div>
       </div>
     </StageCard>
@@ -747,6 +860,7 @@ function UnavailableStage({
     | "out-of-bounds"
     | "poor-accuracy"
     | "invalid-qr"
+    | "camera-error"
     | "permission-denied"
     | "position-unavailable"
     | "location-timeout"
@@ -802,6 +916,13 @@ function UnavailableStage({
       iconBg: "bg-red-500/10",
       title: "Invalid Attendance QR",
       desc: "QR is no longer valid. Please scan the current attendance QR.",
+    },
+    "camera-error": {
+      icon: CameraOff,
+      iconColor: "text-red-500",
+      iconBg: "bg-red-500/10",
+      title: "Camera Unavailable",
+      desc: "Camera access is required to scan the attendance QR. Please allow camera permission in your browser settings (and close other apps using the camera), then try again.",
     },
     "permission-denied": {
       icon: MapPin,
@@ -954,37 +1075,46 @@ export function StudentAttendance() {
 
   const studentName = user?.fullName?.trim() || "Student";
 
-  // Check if attendance was already marked for today
+  // Re-usable session check (initial load AND "Try Again"). Previously the check lived in a
+  // mount-only effect, so "Try Again" set stage to "checking-session" and spun forever.
+  const checkSession = useCallback(async (isCancelled: () => boolean = () => false) => {
+    try {
+      const res = await fetch("/api/attendance/status", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (isCancelled()) return;
+      if (!res.ok) {
+        setStage("error");
+        return;
+      }
+      const data = await res.json();
+      if (isCancelled()) return;
+      if (data.geofence) {
+        setGeofence(data.geofence);
+      }
+      if (data.studentRecord) {
+        setRecord(data.studentRecord);
+        setStage("already-marked");
+      } else if (!data.hasActiveSession) {
+        setStage("no-session");
+      } else if (!data.session?.active || data.session.expired) {
+        setStage("session-expired");
+      } else {
+        setStage("checking-location");
+      }
+    } catch {
+      if (!isCancelled()) setStage("error");
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    async function checkExistingAttendance() {
-      try {
-        const res = await fetch("/api/attendance/status", { credentials: "include" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (cancelled) return;
-        if (data.geofence) {
-          setGeofence(data.geofence);
-        }
-        if (data.studentRecord) {
-          setRecord(data.studentRecord);
-          setStage("already-marked");
-        } else if (!data.hasActiveSession) {
-          setStage("no-session");
-        } else if (!data.session?.active || data.session.expired) {
-          setStage("session-expired");
-        } else {
-          setStage("checking-location");
-        }
-      } catch {
-        if (!cancelled) setStage("error");
-      }
-    }
-    checkExistingAttendance();
+    void checkSession(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [checkSession]);
 
   const handleLocationVerified = useCallback((userCoords: Coords, calculatedDistance: number) => {
     setCoords(userCoords);
@@ -998,16 +1128,43 @@ export function StudentAttendance() {
   }, []);
 
   const handleContinueToVerify = useCallback(() => {
+    // Defence in depth: never open the scanner unless the verified reading is still inside.
+    if (!coords || !geofence) {
+      setStage("error");
+      return;
+    }
+    const check = evaluateGeofence(coords.latitude, coords.longitude, coords.accuracy, geofence);
+    if (check.status === "outside") {
+      setGeoExtra({
+        distanceMeters: Math.round(check.distanceMeters),
+        allowedRadius: geofence.radiusMeters,
+      });
+      setStage("out-of-bounds");
+      return;
+    }
+    if (check.status === "poor-accuracy") {
+      setGeoExtra({
+        accuracy: Math.round(coords.accuracy),
+        maxAccuracy: geofence.maxAccuracyMeters,
+      });
+      setStage("poor-accuracy");
+      return;
+    }
+    if (check.status !== "inside") {
+      setStage("error");
+      return;
+    }
     setStage("scanning-qr");
-  }, []);
+  }, [coords, geofence]);
 
   const handleQrScanned = useCallback((token: string) => {
     setQrToken(token);
     setStage("verifying");
   }, []);
 
+  // Scanner could not start (permission denied / no camera) — this is NOT an invalid QR.
   const handleQrError = useCallback(() => {
-    setStage("invalid-qr");
+    setStage("camera-error");
   }, []);
 
   const handleVerifyResult = useCallback(
@@ -1023,8 +1180,10 @@ export function StudentAttendance() {
     setGeoExtra(undefined);
     setCoords(null);
     setQrToken("");
+    setDistanceMeters(0);
     setStage("checking-session");
-  }, []);
+    void checkSession();
+  }, [checkSession]);
 
   return (
     <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
@@ -1090,6 +1249,7 @@ export function StudentAttendance() {
           stage === "out-of-bounds" ||
           stage === "poor-accuracy" ||
           stage === "invalid-qr" ||
+          stage === "camera-error" ||
           stage === "permission-denied" ||
           stage === "position-unavailable" ||
           stage === "location-timeout" ||

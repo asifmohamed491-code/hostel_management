@@ -73,3 +73,57 @@ export function calculateDistanceMeters(
   return EARTH_RADIUS_METERS * c;
 }
 
+export type GeofenceStatus =
+  | "inside" // within the allowed radius (boundary inclusive)
+  | "outside" // farther than the allowed radius
+  | "poor-accuracy" // GPS accuracy worse than the allowed maximum
+  | "invalid-config"; // hostel coordinates / radius are not configured
+
+export interface GeofenceEvaluation {
+  status: GeofenceStatus;
+  /** Raw (unrounded) distance in meters. Always compare this, never a rounded value. */
+  distanceMeters: number;
+}
+
+/**
+ * Single source of truth for the geofence decision. Used by BOTH the student
+ * UI (instant feedback) and POST /api/attendance/mark (authoritative check)
+ * so the coordinates, radius, accuracy limit and boundary rule cannot drift.
+ *
+ * Order matches the backend: accuracy first, then distance.
+ * Boundary rule: distance <= radius is inside (exactly on the radius passes).
+ */
+export function evaluateGeofence(
+  latitude: number,
+  longitude: number,
+  accuracyMeters: number,
+  config: GeofenceConfig
+): GeofenceEvaluation {
+  const configured =
+    Number.isFinite(config.latitude) &&
+    Number.isFinite(config.longitude) &&
+    Number.isFinite(config.radiusMeters) &&
+    config.radiusMeters > 0 &&
+    !(config.latitude === 0 && config.longitude === 0);
+
+  if (!configured) {
+    return { status: "invalid-config", distanceMeters: Infinity };
+  }
+
+  const distanceMeters = calculateDistanceMeters(
+    latitude,
+    longitude,
+    config.latitude,
+    config.longitude
+  );
+
+  if (accuracyMeters > config.maxAccuracyMeters) {
+    return { status: "poor-accuracy", distanceMeters };
+  }
+
+  return {
+    status: distanceMeters <= config.radiusMeters ? "inside" : "outside",
+    distanceMeters,
+  };
+}
+
