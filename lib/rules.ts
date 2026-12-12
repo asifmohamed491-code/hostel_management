@@ -27,7 +27,36 @@ export interface Rule {
   effectiveDate: string | null;
   /** ISO timestamp of the last change. */
   updatedAt: string;
+  /** Changes on every edit; sent back so a stale edit is refused. */
+  version: number;
 }
+
+/** What a Student receives: published rules only, no internal fields. */
+export type StudentRule = Omit<Rule, "status" | "version">;
+
+export interface RuleSummary {
+  total: number;
+  published: number;
+  draft: number;
+  categories: number;
+}
+
+export interface RuleListResponse {
+  rules: Rule[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  summary: RuleSummary;
+}
+
+export interface StudentRuleResponse {
+  rules: StudentRule[];
+  /** Published rules per category, and in all (ignores the current filters). */
+  counts: Record<string, number>;
+}
+
+export const RULES_PAGE_SIZE = 20;
 
 export const categoryLabel = (id: RuleCategoryId) => RULE_CATEGORIES.find((c) => c.id === id)?.label ?? id;
 

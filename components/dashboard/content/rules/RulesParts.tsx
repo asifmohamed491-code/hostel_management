@@ -10,7 +10,6 @@ import {
   Clock,
   DoorOpen,
   Gavel,
-  Info,
   ShieldCheck,
   Sparkles,
   Users,
@@ -19,7 +18,7 @@ import {
 
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/food-menu";
-import { RULE_CATEGORIES, categoryLabel, type Rule, type RuleCategoryId } from "@/lib/rules";
+import { RULE_CATEGORIES, categoryLabel, type RuleCategoryId } from "@/lib/rules";
 
 export const CATEGORY_ICONS: Record<RuleCategoryId, LucideIcon> = {
   timings: Clock,
@@ -66,18 +65,16 @@ export function Badge({ children, tone }: { children: React.ReactNode; tone: "im
   return <span className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-semibold", tones[tone])}>{children}</span>;
 }
 
-export const effective = (rule: Rule) =>
+export const effective = (rule: { effectiveDate: string | null }) =>
   rule.effectiveDate ? formatDate(rule.effectiveDate, { day: "numeric", month: "short", year: "numeric" }) : null;
 
 export function PageHeader({
   home,
   subtitle,
-  note,
   children,
 }: {
   home: string;
   subtitle: string;
-  note: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -98,16 +95,20 @@ export function PageHeader({
           {children}
         </div>
       </div>
-      <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        {note}
-      </p>
     </>
   );
 }
 
-export const PREVIEW_NOTE =
-  "Preview only: sample rules, not official hostel policies. Changes stay in this browser and are not saved to the hostel records.";
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
+      {message}
+      <button type="button" className={GLASS} onClick={onRetry}>
+        Try again
+      </button>
+    </div>
+  );
+}
 
 export const ListSkeleton = () => (
   <div aria-busy="true" aria-label="Loading rules" className="h-[360px] animate-pulse rounded-[22px] bg-white/50" />

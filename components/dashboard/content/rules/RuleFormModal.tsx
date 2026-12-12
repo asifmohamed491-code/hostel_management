@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { FIELD, GLASS, PRIMARY } from "@/components/dashboard/content/rules/RulesParts";
 import { RoomModal as Modal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
+import type { RuleInput } from "@/hooks/useRules";
 import { RULE_CATEGORIES, type Rule } from "@/lib/rules";
 
 const schema = z.object({
@@ -22,14 +23,15 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 interface Props {
-  rules: Rule[];
   rule?: Rule;
   onClose: () => void;
-  onSave: (rule: Rule) => void;
+  /** Resolves to an error (with the field it belongs to, if any), or null once saved. */
+  onSave: (input: RuleInput) => Promise<{ message: string; field?: string } | null>;
 }
 
-export function RuleFormModal({ rules, rule, onClose, onSave }: Props) {
+export function RuleFormModal({ rule, onClose, onSave }: Props) {
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -47,20 +49,15 @@ export function RuleFormModal({ rules, rule, onClose, onSave }: Props) {
     },
   });
 
-  const submit = handleSubmit((values) => {
+  const submit = handleSubmit(async (values) => {
     if (saving) return;
-    const duplicate = rules.some(
-      (r) => r.id !== rule?.id && r.category === values.category && r.title.trim().toLowerCase() === values.title.toLowerCase()
-    );
-    if (duplicate) return setError("title", { message: "A rule with this title already exists in this category." });
     setSaving(true);
-    onSave({
-      ...values,
-      category: values.category as Rule["category"],
-      effectiveDate: values.effectiveDate || null,
-      id: rule?.id ?? `rule-${Date.now()}`,
-      updatedAt: new Date().toISOString(),
-    });
+    setFailure(null);
+    const error = await onSave({ ...values, effectiveDate: values.effectiveDate || null });
+    if (!error) return; // the page closes the dialog
+    setSaving(false);
+    if (error.field && error.field in values) setError(error.field as keyof Values, { message: error.message });
+    else setFailure(error.message);
   });
 
   const field = (name: keyof Values, label: string, control: React.ReactNode) => (
@@ -116,6 +113,11 @@ export function RuleFormModal({ rules, rule, onClose, onSave }: Props) {
           )}
         </div>
         {field("effectiveDate", "Effective Date (optional)", <input type="date" className={FIELD} {...register("effectiveDate")} />)}
+        {failure && (
+          <p role="alert" className="text-[12px] font-medium text-red-500">
+            {failure}
+          </p>
+        )}
         <div className="flex gap-2.5">
           <button type="button" onClick={onClose} className={`${GLASS} flex-1`}>
             Cancel

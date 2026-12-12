@@ -1,66 +1,130 @@
 "use client";
 
-// Phase 1 store: preview data kept in this browser's localStorage, so a Warden's
-// changes show on the Student page in the same browser only. No server, no database.
-// Phase 2: replace this hook with API calls.
-import { useSyncExternalStore } from "react";
-import type { Rule, RuleStatus } from "@/lib/rules";
-import { sampleRules } from "@/lib/rules-sample";
+// Rules from the API. Like the Food Menu, a page reloads on opening, on returning
+// to the tab, after the user's own changes and every 12 seconds while visible,
+// so other people's changes appear within 15 seconds.
+import { useEffect, useState } from "react";
+import type { Rule, RuleListResponse, StudentRuleResponse } from "@/lib/rules";
 
-const KEY = "oasys:rules-preview";
-const listeners = new Set<() => void>();
-let cache: Rule[] | null = null;
+const REFRESH_MS = 12_000;
+const FALLBACK = "Unable to load the rules. Please try again.";
 
-function load(): Rule[] {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
-    if (Array.isArray(saved)) return saved as Rule[];
-  } catch {
-    // Storage blocked or corrupt: use the sample rules.
-  }
-  return sampleRules();
+export interface Failure {
+  message: string;
+  status: number;
+  field?: string;
 }
 
-function write(rules: Rule[]) {
-  cache = rules;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(rules));
-  } catch {
-    // The change still applies until the page is reloaded.
-  }
-  listeners.forEach((notify) => notify());
-}
+function useLiveJson<T>(url: string) {
+  const [state, setState] = useState<{ url: string; body: T } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-function subscribe(notify: () => void) {
-  listeners.add(notify);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) {
-      cache = null;
-      notify();
+  useEffect(() => {
+    const controller = new AbortController();
+    let busy = false;
+
+    async function load() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const res = await fetch(url, { credentials: "include", cache: "no-store", signal: controller.signal });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body) {
+          if (res.status === 401 || res.status === 403) setState(null);
+          throw new Error(body?.message ?? FALLBACK);
+        }
+        setState({ url, body: body as T });
+        setError(null);
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : FALLBACK);
+      } finally {
+        busy = false;
+      }
     }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(notify);
-    window.removeEventListener("storage", onStorage);
-  };
-}
 
-const snapshot = () => (cache ??= load());
-const stamp = () => new Date().toISOString();
-
-export function useRules() {
-  // null while server rendering and until the browser has loaded the rules.
-  const rules = useSyncExternalStore(subscribe, snapshot, () => null);
+    void load();
+    const timer = window.setInterval(load, REFRESH_MS);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [url, reloadKey]);
 
   return {
-    rules,
-    saveRule: (rule: Rule) => {
-      const rest = snapshot().filter((r) => r.id !== rule.id);
-      write([{ ...rule, updatedAt: stamp() }, ...rest]);
-    },
-    deleteRule: (id: string) => write(snapshot().filter((r) => r.id !== id)),
-    setStatus: (id: string, status: RuleStatus) =>
-      write(snapshot().map((r) => (r.id === id ? { ...r, status, updatedAt: stamp() } : r))),
+    data: state?.body ?? null,
+    /** False while newly chosen filters are still loading. */
+    ready: state?.url === url,
+    error,
+    reload: () => setReloadKey((k) => k + 1),
   };
+}
+
+async function send(url: string, method: string, body?: object): Promise<Failure | null> {
+  try {
+    const res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return { message: data?.message ?? "Something went wrong. Please try again.", status: res.status, field: data?.field };
+  } catch {
+    return { message: "Network error. Please try again.", status: 0 };
+  }
+}
+
+export interface RuleInput {
+  title: string;
+  category: string;
+  description: string;
+  priority: string;
+  status: string;
+  effectiveDate: string | null;
+}
+
+export function useWardenRules(filters: { page: number; query: string; category: string; status: string }) {
+  const params = new URLSearchParams({ page: String(filters.page), limit: "20", query: filters.query });
+  if (filters.category !== "all") params.set("category", filters.category);
+  if (filters.status !== "all") params.set("status", filters.status);
+  const live = useLiveJson<RuleListResponse>(`/api/rules?${params}`);
+
+  // Every change reloads the list, also after a failure, to show the latest rules.
+  async function change(url: string, method: string, body?: object) {
+    const failure = await send(url, method, body);
+    live.reload();
+    return failure;
+  }
+
+  return {
+    ...live,
+    saveRule: (input: RuleInput, rule?: Rule) =>
+      rule ? change(`/api/rules/${rule.id}`, "PATCH", { ...input, version: rule.version }) : change("/api/rules", "POST", input),
+    deleteRule: (rule: Rule) => change(`/api/rules/${rule.id}?version=${rule.version}`, "DELETE"),
+    setStatus: (rule: Rule, status: "draft" | "published") =>
+      change(`/api/rules/${rule.id}/${status === "published" ? "publish" : "unpublish"}`, "POST", { version: rule.version }),
+  };
+}
+
+export function useStudentRules(filters: { query: string; category: string }) {
+  const params = new URLSearchParams({ query: filters.query });
+  if (filters.category !== "all") params.set("category", filters.category);
+  return useLiveJson<StudentRuleResponse>(`/api/student/rules?${params}`);
+}
+
+/** Fetches one rule (View), so the dialog shows the latest saved version. */
+export async function fetchRule(id: string): Promise<{ rule?: Rule; error?: string }> {
+  try {
+    const res = await fetch(`/api/rules/${id}`, { credentials: "include", cache: "no-store" });
+    const body = await res.json().catch(() => null);
+    return res.ok ? { rule: body.rule } : { error: body?.message ?? FALLBACK };
+  } catch {
+    return { error: "Network error. Please try again." };
+  }
 }
