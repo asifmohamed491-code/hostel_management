@@ -53,6 +53,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ message: "Session expired." }, { status: 401 });
   }
 
+  // SECURITY: this response contains other students' personal data (names, register numbers,
+  // rooms, departments, years, hostel blocks, attendance records, recent check-ins). Only the
+  // roles that run the attendance dashboards may read it; students have no use for it and are
+  // rejected. Allow-list (not deny-list) so any other/unknown role is rejected too.
+  if (payload.role !== "warden" && payload.role !== "super_admin") {
+    return NextResponse.json({ message: "Forbidden." }, { status: 403 });
+  }
+
   try {
     await connectToDatabase();
 

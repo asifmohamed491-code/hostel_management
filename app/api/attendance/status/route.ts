@@ -13,6 +13,24 @@ import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE } from "@/lib/constants/geofence";
 import { getAttendanceDate } from "@/lib/attendance-date";
 
+/**
+ * The signed-in student's OWN attendance record for any of the given attendance dates, or null.
+ * `studentId` must come from the verified JWT — never from the request.
+ */
+async function findOwnRecord(studentId: string, dates: string[]) {
+  const record = await AttendanceRecord.findOne({ student: studentId, date: { $in: dates } }).sort({ date: -1 });
+  if (!record) return null;
+  return {
+    studentName: record.studentName,
+    registerNumber: record.registerNumber,
+    roomNumber: record.roomNumber,
+    date: record.date,
+    markedAt: record.markedAt,
+    status: record.status,
+    distanceMeters: record.location?.distanceMeters,
+  };
+}
+
 export async function GET(request: NextRequest) {
   // ── Auth ──
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
@@ -49,24 +67,8 @@ export async function GET(request: NextRequest) {
 
     // If no session exists at all
     if (!session) {
-      let studentRecord = null;
-      if (payload.role === "student") {
-        const record = await AttendanceRecord.findOne({
-          student: payload.userId,
-          date: today,
-        });
-        if (record) {
-          studentRecord = {
-            studentName: record.studentName,
-            registerNumber: record.registerNumber,
-            roomNumber: record.roomNumber,
-            date: record.date,
-            markedAt: record.markedAt,
-            status: record.status,
-            distanceMeters: record.location?.distanceMeters,
-          };
-        }
-      }
+      // Already-marked detection does not depend on a session existing
+      const studentRecord = payload.role === "student" ? await findOwnRecord(payload.userId, [today]) : null;
 
       return NextResponse.json(
         {
@@ -97,24 +99,16 @@ export async function GET(request: NextRequest) {
     }
 
     // 4. If requester is a student, check if they've already marked attendance
+    // The authoritative date is TODAY (IST), not whatever date the newest session carries: a
+    // leftover session from a previous day (never lazily deactivated) must neither make a
+    // student look "already marked" today for yesterday's record, nor hide today's record.
+    // The session's own date is added only while that session can still accept attendance
+    // (e.g. a session started before midnight), because /mark would reject a duplicate for it.
     let studentRecord = null;
     if (payload.role === "student") {
-      const attendanceDate = session.date || today;
-      const record = await AttendanceRecord.findOne({
-        student: payload.userId,
-        date: attendanceDate,
-      });
-      if (record) {
-        studentRecord = {
-          studentName: record.studentName,
-          registerNumber: record.registerNumber,
-          roomNumber: record.roomNumber,
-          date: record.date,
-          markedAt: record.markedAt,
-          status: record.status,
-          distanceMeters: record.location?.distanceMeters,
-        };
-      }
+      const sessionUsable = session.active && !isExpired;
+      const datesToCheck = sessionUsable && session.date && session.date !== today ? [today, session.date] : [today];
+      studentRecord = await findOwnRecord(payload.userId, datesToCheck);
     }
 
     // Get warden name from populated field
