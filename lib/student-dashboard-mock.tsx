@@ -69,11 +69,6 @@ export const TODAYS_FOOD: FoodMenuItem[] = [
   },
 ];
 
-export const MAINTENANCE_REQUESTS = {
-  open: 2,
-  resolved: 5,
-};
-
 export const ATTENDANCE_OVERVIEW_BREAKDOWN = [
   { label: "Present", value: 45, color: "#22C55E" },
   { label: "Absent", value: 4, color: "#EF4444" },

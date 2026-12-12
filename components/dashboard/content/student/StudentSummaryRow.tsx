@@ -2,7 +2,9 @@
 
 // StudentSummaryRow.tsx
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
 import {
   gsap,
@@ -14,10 +16,11 @@ import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RadialProgress } from "@/components/dashboard/content/RadialProgress";
 
 import {
-  MAINTENANCE_REQUESTS,
 } from "@/lib/student-dashboard-mock";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
 import { useFoodMenu } from "@/hooks/useFoodMenu";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useMaintenance } from "@/hooks/useMaintenance";
 import { MEALS, formatTime, itemsFor, todayKey } from "@/lib/food-menu";
 
 /* -------------------------------------------------------------------------- */
@@ -333,9 +336,28 @@ function TodaysFoodCard() {
 /* -------------------------------------------------------------------------- */
 
 function MaintenanceRequestsCard() {
+  const router = useRouter();
   const cardRef = useRef<HTMLElement>(null);
   const openRef = useRef<HTMLSpanElement>(null);
   const resolvedRef = useRef<HTMLSpanElement>(null);
+  const settled = useRef(false);
+
+  // The student's OWN requests from the shared maintenance store.
+  const { requests } = useMaintenance();
+  const { user } = useCurrentUser();
+  const ready = Boolean(requests && user);
+  const mine = ready ? requests!.filter((r) => r.createdBy.kind === "student" && r.createdBy.id === user!.id) : [];
+  const counts = {
+    open: mine.filter((r) => r.status === "submitted" || r.status === "in_progress").length,
+    resolved: mine.filter((r) => r.status === "resolved").length,
+  };
+
+  // After the count-up has finished, later changes are written straight in.
+  useEffect(() => {
+    if (!ready || !settled.current) return;
+    if (openRef.current) openRef.current.textContent = String(counts.open);
+    if (resolvedRef.current) resolvedRef.current.textContent = String(counts.resolved);
+  }, [ready, counts.open, counts.resolved]);
 
   useGSAP(
     () => {
@@ -343,18 +365,14 @@ function MaintenanceRequestsCard() {
       const open = openRef.current;
       const resolved = resolvedRef.current;
 
-      if (!card || !open || !resolved) {
+      if (!card || !open || !resolved || !ready) {
         return;
       }
 
       if (prefersReducedMotion()) {
-        open.textContent = String(
-          MAINTENANCE_REQUESTS.open
-        );
-
-        resolved.textContent = String(
-          MAINTENANCE_REQUESTS.resolved
-        );
+        open.textContent = String(counts.open);
+        resolved.textContent = String(counts.resolved);
+        settled.current = true;
 
         return;
       }
@@ -378,7 +396,7 @@ function MaintenanceRequestsCard() {
         .to(
           openValue,
           {
-            value: MAINTENANCE_REQUESTS.open,
+            value: counts.open,
             duration: 0.9,
             ease: "power2.out",
             onUpdate: () => {
@@ -392,7 +410,10 @@ function MaintenanceRequestsCard() {
         .to(
           resolvedValue,
           {
-            value: MAINTENANCE_REQUESTS.resolved,
+            value: counts.resolved,
+            onComplete: () => {
+              settled.current = true;
+            },
             duration: 0.9,
             ease: "power2.out",
             onUpdate: () => {
@@ -406,6 +427,7 @@ function MaintenanceRequestsCard() {
     },
     {
       scope: cardRef,
+      dependencies: [ready],
     }
   );
 
@@ -416,6 +438,7 @@ function MaintenanceRequestsCard() {
       className="sa-dashboard-card sa-dashboard-card--mist flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col justify-between gap-4 px-[19px] pb-5 pt-3"
     >
+      <Link href="/dashboard/student/maintenance" aria-label="View my maintenance requests" className="block">
       <dl className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <dt className="text-[13px] font-medium text-heading/60">
@@ -424,7 +447,7 @@ function MaintenanceRequestsCard() {
 
           <dd className="text-[17px] font-bold text-heading">
             <span ref={openRef}>
-              {MAINTENANCE_REQUESTS.open}
+              {ready ? counts.open : "-"}
             </span>
           </dd>
         </div>
@@ -436,14 +459,16 @@ function MaintenanceRequestsCard() {
 
           <dd className="text-[17px] font-bold text-heading">
             <span ref={resolvedRef}>
-              {MAINTENANCE_REQUESTS.resolved}
+              {ready ? counts.resolved : "-"}
             </span>
           </dd>
         </div>
       </dl>
+      </Link>
 
       <button
         type="button"
+        onClick={() => router.push("/dashboard/student/maintenance?new=1")}
         className="w-full rounded-2xl bg-gradient-to-r from-indigo-700 to-primary-light py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(110,66,245,0.22)] transition-opacity hover:opacity-90"
       >
         New Request

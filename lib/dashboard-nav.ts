@@ -104,12 +104,12 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         label: "Maintenance",
-        href: "/dashboard/maintenance",
+        href: "/dashboard/warden/maintenance/open-requests",
         icon: Wrench,
         children: [
-          { label: "Open Requests", href: "/dashboard/maintenance" },
-          { label: "New Request", href: "/dashboard/maintenance/new" },
-          { label: "History", href: "/dashboard/maintenance/history" },
+          { label: "Open Requests", href: "/dashboard/warden/maintenance/open-requests" },
+          { label: "New Request", href: "/dashboard/warden/maintenance/new-request" },
+          { label: "History", href: "/dashboard/warden/maintenance/history" },
         ],
       },
       {
