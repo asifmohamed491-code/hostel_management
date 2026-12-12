@@ -18,12 +18,37 @@ export interface FoodItem {
   startTime: string;
   endTime: string;
   description: string;
+  /** Bumped on each edit, so a stale edit is refused. */
+  version: number;
+}
+
+/** "weekly" repeats every week on that weekday; "date" applies to one date only. */
+export type MenuScope = "weekly" | "date";
+
+/** A date-specific override replacing the weekly meal. It may have no items. */
+export interface MealOverride {
+  date: string;
+  meal: MealId;
+  startTime: string;
+  endTime: string;
+}
+
+export interface FoodMenuResponse {
+  from: string;
+  to: string;
+  /** Resolved menu for the range plus today. */
+  items: FoodItem[];
+  overrides: MealOverride[];
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const toKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const fromKey = (key: string) => new Date(`${key}T00:00:00`);
-export const todayKey = () => toKey(new Date());
+/** Today in the hostel's time zone, whatever the device or server uses. */
+export const todayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+/** "1" (Monday) to "7" (Sunday). */
+export const weekdayOf = (key: string) => String(((fromKey(key).getDay() + 6) % 7) + 1);
 
 export function addDays(key: string, days: number): string {
   const d = fromKey(key);

@@ -1,8 +1,9 @@
 "use client";
 
 // Pieces shared by the Warden and Student Food Menu pages.
+// "Special" marks a date-specific menu replacing the weekly one.
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Coffee, Info, Moon, Pencil, Trash2, UtensilsCrossed } from "lucide-react";
+import { ChevronLeft, ChevronRight, Coffee, Moon, Pencil, Trash2, UtensilsCrossed } from "lucide-react";
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { cn } from "@/lib/cn";
@@ -16,6 +17,7 @@ import {
   weekOf,
   type FoodItem,
   type MealId,
+  type MealOverride,
 } from "@/lib/food-menu";
 
 const ICONS = { breakfast: Coffee, lunch: UtensilsCrossed, dinner: Moon } as const;
@@ -60,10 +62,6 @@ export function PageHeader({
         </div>
         {children}
       </div>
-      <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        Preview only: sample menu data. Changes stay in this browser and are not saved to the hostel records.
-      </p>
     </>
   );
 }
@@ -98,10 +96,21 @@ interface Manage {
   onAdd: (meal: MealId) => void;
   onEdit: (item: FoodItem) => void;
   onDelete: (item: FoodItem) => void;
+  onRestore: (meal: MealId) => void;
 }
 
 /** Breakfast, lunch and dinner for one date. Read-only unless `manage` is given. */
-export function DayMenu({ items, date, manage }: { items: FoodItem[]; date: string; manage?: Manage }) {
+export function DayMenu({
+  items,
+  overrides,
+  date,
+  manage,
+}: {
+  items: FoodItem[];
+  overrides: MealOverride[];
+  date: string;
+  manage?: Manage;
+}) {
   if (!manage && itemsFor(items, date).length === 0) {
     return (
       <DashboardCard className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="px-4 py-12 text-center">
@@ -116,17 +125,23 @@ export function DayMenu({ items, date, manage }: { items: FoodItem[]; date: stri
       {MEALS.map(({ id, label }) => {
         const meal = itemsFor(items, date, id);
         const Icon = ICONS[id];
-        const first = meal[0];
+        const special = overrides.find((o) => o.date === date && o.meal === id);
+        const timing = meal[0] ?? special;
         return (
           <DashboardCard
             key={id}
             title={label}
-            subtitle={first ? `${formatTime(first.startTime)} - ${formatTime(first.endTime)}` : "Not scheduled"}
+            subtitle={timing ? `${formatTime(timing.startTime)} - ${formatTime(timing.endTime)}` : "Not scheduled"}
             icon={<Icon className="h-[18px] w-[18px]" />}
             className="sa-dashboard-card sa-dashboard-card--pearl"
             bodyClassName="flex flex-col gap-2 px-[15px] py-4"
           >
-            {meal.length === 0 && <p className="py-3 text-center text-[12.5px] font-medium text-heading/45">No items added.</p>}
+            {special && <span className="self-start rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">Special menu for this date</span>}
+            {meal.length === 0 && (
+              <p className="py-3 text-center text-[12.5px] font-medium text-heading/45">
+                {special ? "Not served on this date." : "No items added."}
+              </p>
+            )}
             <ul className="flex flex-col gap-2">
               {meal.map((item) => (
                 <li key={item.id} className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2">
@@ -152,6 +167,11 @@ export function DayMenu({ items, date, manage }: { items: FoodItem[]; date: stri
                 Add to {label}
               </button>
             )}
+            {manage && special && (
+              <button type="button" className={GLASS} onClick={() => manage.onRestore(id)}>
+                Restore weekly menu
+              </button>
+            )}
           </DashboardCard>
         );
       })}
@@ -159,7 +179,17 @@ export function DayMenu({ items, date, manage }: { items: FoodItem[]; date: stri
   );
 }
 
-export function WeekMenu({ items, date, onSelect }: { items: FoodItem[]; date: string; onSelect: (date: string) => void }) {
+export function WeekMenu({
+  items,
+  overrides,
+  date,
+  onSelect,
+}: {
+  items: FoodItem[];
+  overrides: MealOverride[];
+  date: string;
+  onSelect: (date: string) => void;
+}) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {weekOf(date).map((day) => (
@@ -179,7 +209,10 @@ export function WeekMenu({ items, date, onSelect }: { items: FoodItem[]; date: s
           </span>
           {MEALS.map(({ id, label }) => (
             <span key={id} className="block text-[12px]">
-              <span className="block font-semibold text-primary">{label}</span>
+              <span className="block font-semibold text-primary">
+                {label}
+                {overrides.some((o) => o.date === day && o.meal === id) && " (Special)"}
+              </span>
               <span className="block break-words font-medium text-heading/65">
                 {itemsFor(items, day, id).map((item) => item.name).join(", ") || "Not available"}
               </span>
@@ -187,6 +220,17 @@ export function WeekMenu({ items, date, onSelect }: { items: FoodItem[]; date: s
           ))}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function MenuError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
+      {message}
+      <button type="button" className={GLASS} onClick={onRetry}>
+        Try again
+      </button>
     </div>
   );
 }

@@ -15,9 +15,10 @@ import { RadialProgress } from "@/components/dashboard/content/RadialProgress";
 
 import {
   MAINTENANCE_REQUESTS,
-  TODAYS_FOOD,
 } from "@/lib/student-dashboard-mock";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
+import { useFoodMenu } from "@/hooks/useFoodMenu";
+import { MEALS, formatTime, itemsFor, todayKey } from "@/lib/food-menu";
 
 /* -------------------------------------------------------------------------- */
 /* My Room                                                                    */
@@ -175,7 +176,7 @@ function AttendanceCard() {
 /* -------------------------------------------------------------------------- */
 
 const FOOD_STATUS_ICON: Record<
-  (typeof TODAYS_FOOD)[number]["status"],
+  "done" | "current" | "upcoming",
   typeof CheckCircle2
 > = {
   done: CheckCircle2,
@@ -185,6 +186,30 @@ const FOOD_STATUS_ICON: Record<
 
 function TodaysFoodCard() {
   const cardRef = useRef<HTMLElement>(null);
+
+  // The same global menu as the Food Menu page; status follows India time.
+  const today = todayKey();
+  const { data, ready, error, reload } = useFoodMenu(today, today);
+  const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const todaysItems = data && ready ? itemsFor(data.items, today) : [];
+  const meals =
+    todaysItems.length === 0
+      ? []
+      : MEALS.map(({ id, label }) => {
+          const items = itemsFor(todaysItems, today, id);
+          const slot = items[0] ?? data?.overrides.find((o) => o.date === today && o.meal === id);
+          const usual = MEALS.find((m) => m.id === id)!;
+          const start = slot?.startTime ?? usual.start;
+          const end = slot?.endTime ?? usual.end;
+          const status = now > end ? "done" : now >= start ? "current" : "upcoming";
+          return {
+            id,
+            meal: label,
+            menu: items.map((i) => i.name).join(", ") || "Not available",
+            time: slot ? `${formatTime(start)} - ${formatTime(end)}` : "Not scheduled",
+            status: status as "done" | "current" | "upcoming",
+          };
+        });
 
   useGSAP(
     () => {
@@ -239,6 +264,7 @@ function TodaysFoodCard() {
     },
     {
       scope: cardRef,
+      dependencies: [meals.length],
     }
   );
 
@@ -249,10 +275,20 @@ function TodaysFoodCard() {
       className="sa-dashboard-card sa-dashboard-card--lilac flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col gap-0 px-[19px] pb-4 pt-2"
     >
-      {TODAYS_FOOD.map((item, index) => {
+      {meals.length === 0 && (
+        <p className="py-6 text-center text-[12.5px] font-medium text-heading/50">
+          {ready ? "No food menu available for this date." : error ? error : "Loading menu..."}
+          {!ready && error && (
+            <button type="button" onClick={reload} className="mt-2 block w-full font-semibold text-primary">
+              Try again
+            </button>
+          )}
+        </p>
+      )}
+      {meals.map((item, index) => {
         const Icon = FOOD_STATUS_ICON[item.status];
         const isLast =
-          index === TODAYS_FOOD.length - 1;
+          index === meals.length - 1;
 
         return (
           <div

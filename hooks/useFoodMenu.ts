@@ -1,69 +1,113 @@
 "use client";
 
-// Phase 1 store: preview data kept in this browser's localStorage, so a Warden's
-// changes show on the Student page in the same browser. No server, no database.
-// Phase 2: replace this hook with API calls.
-import { useSyncExternalStore } from "react";
-import type { FoodItem } from "@/lib/food-menu";
-import { sampleFoodItems } from "@/lib/food-menu-sample";
+// The global food menu from the API. Reloads on open, on return to the page,
+// after the user's own changes and every 12 seconds while the page is visible,
+// so other people's changes appear within 15 seconds.
+import { useEffect, useState } from "react";
+import type { FoodItem, FoodMenuResponse, MealId, MenuScope } from "@/lib/food-menu";
 
-const KEY = "oasys:food-menu-preview";
-const listeners = new Set<() => void>();
-let cache: FoodItem[] | null = null;
+const REFRESH_MS = 12_000;
+const FALLBACK = "Unable to load the food menu. Please try again.";
 
-function load(): FoodItem[] {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
-    if (Array.isArray(saved)) return saved as FoodItem[];
-  } catch {
-    // Storage blocked or corrupt: fall back to the sample menu.
-  }
-  return sampleFoodItems();
+export interface ItemInput {
+  scope: MenuScope;
+  date: string;
+  meal: MealId;
+  name: string;
+  description: string;
+  startTime?: string;
+  endTime?: string;
 }
 
-function write(items: FoodItem[]) {
-  cache = items;
+/** Resolves to an error message, or null on success. */
+async function send(url: string, method: string, body?: object): Promise<{ message: string; status: number } | null> {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(items));
+    const res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return { message: data?.message ?? "Something went wrong. Please try again.", status: res.status };
   } catch {
-    // The change still applies until the page is reloaded.
+    return { message: "Network error. Please try again.", status: 0 };
   }
-  listeners.forEach((notify) => notify());
 }
 
-function subscribe(notify: () => void) {
-  listeners.add(notify);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) {
-      cache = null;
-      notify();
+export function useFoodMenu(from: string, to: string) {
+  const [data, setData] = useState<FoodMenuResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let busy = false;
+
+    async function load() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const res = await fetch(`/api/food-menu?from=${from}&to=${to}`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body) {
+          if (res.status === 401 || res.status === 403) setData(null);
+          throw new Error(body?.message ?? FALLBACK);
+        }
+        setData(body as FoodMenuResponse);
+        setError(null);
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : FALLBACK);
+      } finally {
+        busy = false;
+      }
     }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(notify);
-    window.removeEventListener("storage", onStorage);
-  };
-}
 
-const snapshot = () => (cache ??= load());
+    void load();
+    const timer = window.setInterval(load, REFRESH_MS);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [from, to, reloadKey]);
 
-export function useFoodMenu() {
-  // null during server rendering, so dates always use the viewer's time zone.
-  const items = useSyncExternalStore(subscribe, snapshot, () => null);
+  const reload = () => setReloadKey((key) => key + 1);
 
-  /** Adds or updates; the item's timing applies to its whole meal that day. */
-  function saveItem(item: FoodItem) {
-    const rest = snapshot().filter((other) => other.id !== item.id);
-    const next = rest.map((other) =>
-      other.date === item.date && other.meal === item.meal
-        ? { ...other, startTime: item.startTime, endTime: item.endTime }
-        : other
-    );
-    write([...next, item]);
+  async function change(url: string, method: string, body?: object) {
+    const failure = await send(url, method, body);
+    reload(); // also after a conflict, to show the latest menu
+    return failure;
   }
 
-  const deleteItem = (id: string) => write(snapshot().filter((item) => item.id !== id));
-
-  return { items, saveItem, deleteItem };
+  return {
+    data,
+    /** False while a newly selected range is still loading. */
+    ready: data?.from === from && data.to === to,
+    error,
+    reload,
+    saveItem: (input: ItemInput, item?: FoodItem) =>
+      item
+        ? change(`/api/food-menu/items/${item.id}`, "PATCH", {
+            ...input,
+            version: item.version,
+            from: { date: item.date, meal: item.meal },
+          })
+        : change("/api/food-menu/items", "POST", input),
+    deleteItem: (item: FoodItem, scope: MenuScope) =>
+      change(
+        `/api/food-menu/items/${item.id}?${new URLSearchParams({ scope, date: item.date, meal: item.meal, version: String(item.version) })}`,
+        "DELETE"
+      ),
+    restoreWeekly: (date: string, meal: MealId) =>
+      change(`/api/food-menu/overrides?${new URLSearchParams({ date, meal })}`, "DELETE"),
+  };
 }
