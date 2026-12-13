@@ -19,8 +19,7 @@ import {
 } from "@/lib/student-dashboard-mock";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
 import { useFoodMenu } from "@/hooks/useFoodMenu";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { useMaintenance } from "@/hooks/useMaintenance";
+import { useStudentMaintenance } from "@/hooks/useMaintenance";
 import { MEALS, formatTime, itemsFor, todayKey } from "@/lib/food-menu";
 
 /* -------------------------------------------------------------------------- */
@@ -342,15 +341,10 @@ function MaintenanceRequestsCard() {
   const resolvedRef = useRef<HTMLSpanElement>(null);
   const settled = useRef(false);
 
-  // The student's OWN requests from the shared maintenance store.
-  const { requests } = useMaintenance();
-  const { user } = useCurrentUser();
-  const ready = Boolean(requests && user);
-  const mine = ready ? requests!.filter((r) => r.createdBy.kind === "student" && r.createdBy.id === user!.id) : [];
-  const counts = {
-    open: mine.filter((r) => r.status === "submitted" || r.status === "in_progress").length,
-    resolved: mine.filter((r) => r.status === "resolved").length,
-  };
+  // The signed-in student's OWN request counts, from the API (MongoDB).
+  const { data } = useStudentMaintenance();
+  const ready = Boolean(data);
+  const counts = { open: data?.summary.open ?? 0, resolved: data?.summary.resolved ?? 0 };
 
   // After the count-up has finished, later changes are written straight in.
   useEffect(() => {

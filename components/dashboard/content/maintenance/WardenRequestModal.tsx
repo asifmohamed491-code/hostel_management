@@ -1,37 +1,43 @@
 "use client";
 
-// Warden dialog: full details plus the actions the lifecycle allows. Every
-// Warden can manage every request, in any block.
+// Warden dialog: full details plus the actions the lifecycle allows. Every Warden
+// can manage every request, in any block; the API enforces the rules.
 import { useState } from "react";
 import { Wrench } from "lucide-react";
 
-import { GLASS, PRIMARY, FIELD, RequestDetails } from "@/components/dashboard/content/maintenance/MaintenanceParts";
+import { FIELD, GLASS, PRIMARY, RequestDetails } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { RoomModal as Modal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
-import { useMaintenance } from "@/hooks/useMaintenance";
+import { useWardenRequest } from "@/hooks/useMaintenance";
 import { TRANSITIONS } from "@/lib/maintenance";
 
 type Panel = "start" | "resolve" | "reject" | "remarks" | null;
 
 interface Props {
   requestId: string;
-  wardenName: string;
   /** History view: details only. */
   readOnly?: boolean;
   onClose: () => void;
   onDone: (message: string) => void;
 }
 
-export function WardenRequestModal({ requestId, wardenName, readOnly = false, onClose, onDone }: Props) {
-  const { requests, startWork, resolve, reject, addRemarks } = useMaintenance();
+export function WardenRequestModal({ requestId, readOnly = false, onClose, onDone }: Props) {
+  const { data, error: loadError, act } = useWardenRequest(requestId);
   const [panel, setPanel] = useState<Panel>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const request = requests?.find((r) => r.id === requestId);
+  const request = data?.request;
   if (!request) {
     return (
-      <Modal title="Request not found" description="" icon={<Wrench className="h-[18px] w-[18px]" />} onClose={onClose}>
-        <p className="text-[13px] font-medium text-heading/70">This request is no longer available.</p>
+      <Modal title={loadError ? "Request not available" : "Loading request"} description={requestId} icon={<Wrench className="h-[18px] w-[18px]" />} onClose={onClose}>
+        {loadError ? (
+          <p role="alert" className="text-[13px] font-medium text-red-500">
+            {loadError}
+          </p>
+        ) : (
+          <div aria-busy="true" aria-label="Loading request" className="h-32 animate-pulse rounded-xl bg-slate-200/50" />
+        )}
         <button type="button" className={`${GLASS} mt-4 w-full`} onClick={onClose}>
           Close
         </button>
@@ -47,18 +53,16 @@ export function WardenRequestModal({ requestId, wardenName, readOnly = false, on
     setError(null);
   };
 
-  function confirm() {
-    if (!request) return;
+  async function confirm() {
+    if (!request || !panel || busy) return;
     const value = text.trim();
     if (panel !== "start" && !value) {
       return setError(panel === "resolve" ? "Enter a resolution note." : panel === "reject" ? "Enter the rejection reason." : "Enter the remarks.");
     }
-    const result =
-      panel === "start" ? startWork(request.id, wardenName)
-      : panel === "resolve" ? resolve(request.id, wardenName, value)
-      : panel === "reject" ? reject(request.id, wardenName, value)
-      : addRemarks(request.id, wardenName, value);
-    if (!result.ok) return setError(result.error);
+    setBusy(true);
+    const failure = await act(panel, request.version, panel === "start" ? undefined : value);
+    setBusy(false);
+    if (failure) return setError(failure.message); // the dialog now shows the latest version
     onDone(
       panel === "start" ? `Work started on ${request.id}.`
       : panel === "resolve" ? `${request.id} marked as resolved.`
@@ -127,8 +131,8 @@ export function WardenRequestModal({ requestId, wardenName, readOnly = false, on
             <button type="button" className={`${GLASS} flex-1`} onClick={() => setPanel(null)}>
               Cancel
             </button>
-            <button type="button" className={`${PRIMARY} flex-1`} onClick={confirm}>
-              Confirm
+            <button type="button" disabled={busy} className={`${PRIMARY} flex-1 disabled:opacity-60`} onClick={() => void confirm()}>
+              {busy ? "Saving..." : "Confirm"}
             </button>
           </div>
         </div>

@@ -2,7 +2,7 @@
 
 // A Warden creates a request for ANY block (or Hostel-wide). It joins the same
 // global list every Warden sees.
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 
@@ -10,26 +10,17 @@ import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { GLASS, PRIMARY, PageHeader } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { RequestForm } from "@/components/dashboard/content/maintenance/RequestForm";
 import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { useMaintenance } from "@/hooks/useMaintenance";
-import { HOSTEL_WIDE, PREVIEW_BLOCKS } from "@/lib/maintenance";
+import { createWardenRequest, useMaintenanceBlocks } from "@/hooks/useMaintenance";
 
 export function WardenNewRequest() {
-  const { requests, create } = useMaintenance();
-  const { user } = useCurrentUser();
+  const blocks = useMaintenanceBlocks();
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
-
-  const blocks = useMemo(() => {
-    const all = new Set([...PREVIEW_BLOCKS, ...(requests ?? []).map((r) => r.block)]);
-    all.delete(HOSTEL_WIDE);
-    return [...all].sort();
-  }, [requests]);
 
   return (
     <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" title="New Maintenance Request" subtitle="Create a request for any hostel block, or the whole hostel." crumb="New Request" />
-      {!requests || !user ? (
+      {!blocks ? (
         <ListSkeleton />
       ) : createdId ? (
         <DashboardCard className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col items-center gap-3 px-4 py-12 text-center">
@@ -58,7 +49,12 @@ export function WardenNewRequest() {
             key={formKey}
             blocks={blocks}
             submitLabel="Create Request"
-            onSubmit={(values) => setCreatedId(create(values, { kind: "warden", id: user.id, name: user.fullName, registerNumber: null }))}
+            onSubmit={async (values) => {
+              const { failure, request } = await createWardenRequest(values);
+              if (failure || !request) return failure?.message ?? "Something went wrong. Please try again.";
+              setCreatedId(request.id);
+              return null;
+            }}
           />
         </DashboardCard>
       )}

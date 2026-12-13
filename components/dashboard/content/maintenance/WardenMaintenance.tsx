@@ -1,82 +1,75 @@
 "use client";
 
-// Warden Open Requests and History. Both read the ONE global list: a Warden sees
-// every request from every block, whoever created it.
-import { useCallback, useMemo, useState } from "react";
-import { AlertTriangle, ClipboardList, Clock, Hourglass, History, Wrench } from "lucide-react";
+// Warden Open Requests and History. Both read the ONE global list from the API:
+// a Warden sees every request from every block, whoever created it.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, Clock, History, Hourglass, Wrench } from "lucide-react";
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
-import { PageHeader } from "@/components/dashboard/content/maintenance/MaintenanceParts";
+import { GLASS, PageHeader } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { NO_FILTERS, RequestFilters, type Filters } from "@/components/dashboard/content/maintenance/RequestFilters";
 import { RequestList } from "@/components/dashboard/content/maintenance/RequestList";
 import { WardenRequestModal } from "@/components/dashboard/content/maintenance/WardenRequestModal";
-import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { ListSkeleton, LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import {
   WardenReportToast as Toast,
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { useMaintenance } from "@/hooks/useMaintenance";
-import { toKey } from "@/lib/food-menu";
-import { FINAL_STATUSES, HOSTEL_WIDE, OPEN_STATUSES, PREVIEW_BLOCKS, isOpen, type MaintRequest } from "@/lib/maintenance";
+import { useMaintenanceBlocks, useWardenMaintenance } from "@/hooks/useMaintenance";
+import { FINAL_STATUSES, HOSTEL_WIDE, OPEN_STATUSES } from "@/lib/maintenance";
 
 export function WardenMaintenance({ variant }: { variant: "open" | "history" }) {
-  const { requests } = useMaintenance();
-  const { user } = useCurrentUser();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [search, setSearch] = useState(""); // debounced copy of filters.query
+  const [page, setPage] = useState(1);
+  const { data, ready, error, reload } = useWardenMaintenance(variant, { ...filters, query: search }, page);
+  const knownBlocks = useMaintenanceBlocks();
   const [viewing, setViewing] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const dismiss = useCallback(() => setToast(null), []);
   const open = variant === "open";
 
-  const blocks = useMemo(() => {
-    const all = new Set([...PREVIEW_BLOCKS, ...(requests ?? []).map((r) => r.block)]);
-    all.delete(HOSTEL_WIDE);
-    return [...[...all].sort(), HOSTEL_WIDE];
-  }, [requests]);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(filters.query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [filters.query]);
 
-  if (!requests || !user) {
+  useEffect(() => {
+    // The server clamps an out-of-range page. Only trust a response for the current request:
+    // right after clicking Next, `data` is still the previous page.
+    if (data && ready && data.page !== page) setPage(data.page);
+  }, [data, ready, page]);
+
+  const blocks = useMemo(() => [...(knownBlocks ?? []), HOSTEL_WIDE], [knownBlocks]);
+
+  function changeFilters(next: Filters) {
+    setFilters(next);
+    setPage(1);
+  }
+
+  if (!data) {
     return (
       <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
-        <ListSkeleton />
+        {error ? <LoadError message={error} onRetry={reload} /> : <ListSkeleton />}
       </div>
     );
   }
 
-  const pool = requests.filter((r) => (open ? isOpen(r.status) : FINAL_STATUSES.includes(r.status)));
-  const needle = filters.query.trim().toLowerCase();
-  const matches = (r: MaintRequest) =>
-    (!needle ||
-      [r.id, r.title, r.createdBy.name, r.room ?? "", r.createdBy.registerNumber ?? ""].some((v) => v.toLowerCase().includes(needle))) &&
-    (filters.category === "all" || r.category === filters.category) &&
-    (filters.block === "all" || r.block === filters.block) &&
-    (filters.priority === "all" || r.priority === filters.priority) &&
-    (filters.status === "all" || r.status === filters.status) &&
-    (!filters.from || (r.completedAt !== null && toKey(new Date(r.completedAt)) >= filters.from)) &&
-    (!filters.to || (r.completedAt !== null && toKey(new Date(r.completedAt)) <= filters.to));
-
-  const shown = pool
-    .filter(matches)
-    .sort((a, b) => {
-      const key = open ? "createdAt" : "completedAt";
-      const diff = (a[key] ?? "").localeCompare(b[key] ?? "");
-      return open && filters.sort === "oldest" ? diff : -diff;
-    });
-
-  const count = (s: string) => pool.filter((r) => r.status === s).length;
+  const { summary } = data;
   const cards = open
     ? [
-        { label: "Total Open Requests", value: pool.length, caption: "submitted or in progress", Icon: ClipboardList },
-        { label: "Submitted", value: count("submitted"), caption: "not started", Icon: Hourglass },
-        { label: "In Progress", value: count("in_progress"), caption: "being worked on", Icon: Clock },
-        { label: "Urgent Requests", value: pool.filter((r) => r.priority === "urgent").length, caption: "need attention", Icon: AlertTriangle },
+        { label: "Total Open Requests", value: summary.submitted + summary.in_progress, caption: "submitted or in progress", Icon: ClipboardList },
+        { label: "Submitted", value: summary.submitted, caption: "not started", Icon: Hourglass },
+        { label: "In Progress", value: summary.in_progress, caption: "being worked on", Icon: Clock },
+        { label: "Urgent Requests", value: summary.urgent, caption: "need attention", Icon: AlertTriangle },
       ]
     : [
-        { label: "Total in History", value: pool.length, caption: "closed requests", Icon: History },
-        { label: "Resolved", value: count("resolved"), caption: "completed", Icon: ClipboardList },
-        { label: "Rejected", value: count("rejected"), caption: "not accepted", Icon: AlertTriangle },
-        { label: "Cancelled", value: count("cancelled"), caption: "cancelled by students", Icon: Hourglass },
+        { label: "Total in History", value: summary.resolved + summary.rejected + summary.cancelled, caption: "closed requests", Icon: History },
+        { label: "Resolved", value: summary.resolved, caption: "completed", Icon: ClipboardList },
+        { label: "Rejected", value: summary.rejected, caption: "not accepted", Icon: AlertTriangle },
+        { label: "Cancelled", value: summary.cancelled, caption: "cancelled by students", Icon: Hourglass },
       ];
+  const poolSize = cards[0]!.value;
 
   return (
     <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
@@ -86,6 +79,7 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
         subtitle={open ? "Manage maintenance requests from every hostel block." : "Resolved, rejected and cancelled maintenance requests."}
         crumb={open ? "Open Requests" : "History"}
       />
+      {error && <LoadError message={error} onRetry={reload} />}
 
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {cards.map(({ label, value, caption, Icon }) => (
@@ -104,31 +98,46 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
 
       <DashboardCard
         title={open ? "Maintenance Requests" : "Closed Requests"}
-        subtitle={`Showing ${shown.length} of ${pool.length}`}
+        subtitle={`Showing ${data.requests.length} of ${data.total}`}
         icon={<Wrench className="h-[18px] w-[18px]" />}
         className="sa-dashboard-card sa-dashboard-card--pearl"
         bodyClassName="flex flex-col gap-4 px-[15px] py-4 sm:px-[19px] sm:py-5"
       >
-        <RequestFilters filters={filters} onChange={setFilters} blocks={blocks} statuses={open ? OPEN_STATUSES : FINAL_STATUSES} variant={variant} />
-        {pool.length === 0 ? (
-          <p className="py-10 text-center text-[13px] font-medium text-heading/50">
-            {open ? "No open maintenance requests." : "No closed requests yet."}
-          </p>
-        ) : shown.length === 0 ? (
-          <p className="py-10 text-center text-[13px] font-medium text-heading/50">No requests match your search or filters.</p>
-        ) : (
-          <RequestList requests={shown} variant={variant} onView={setViewing} />
+        <RequestFilters filters={filters} onChange={changeFilters} blocks={blocks} statuses={open ? OPEN_STATUSES : FINAL_STATUSES} variant={variant} />
+        <div aria-live="polite" className={ready ? "" : "opacity-60 transition-opacity"}>
+          {poolSize === 0 ? (
+            <p className="py-10 text-center text-[13px] font-medium text-heading/50">{open ? "No open maintenance requests." : "No closed requests yet."}</p>
+          ) : data.requests.length === 0 ? (
+            <p className="py-10 text-center text-[13px] font-medium text-heading/50">No requests match your search or filters.</p>
+          ) : (
+            <RequestList requests={data.requests} variant={variant} onView={setViewing} />
+          )}
+        </div>
+        {data.totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2">
+            <button type="button" className={GLASS} disabled={data.page <= 1} onClick={() => setPage(data.page - 1)}>
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Previous
+            </button>
+            <span className="px-1 text-[12.5px] font-semibold text-heading/60">
+              {data.page} / {data.totalPages}
+            </span>
+            <button type="button" className={GLASS} disabled={data.page >= data.totalPages} onClick={() => setPage(data.page + 1)}>
+              Next
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
       </DashboardCard>
 
       {viewing && (
         <WardenRequestModal
           requestId={viewing}
-          wardenName={user.fullName}
           readOnly={!open}
           onClose={() => setViewing(null)}
           onDone={(message) => {
             setViewing(null);
+            reload();
             setToast({ id: Date.now(), type: "success", message });
           }}
         />

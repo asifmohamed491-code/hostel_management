@@ -1,6 +1,7 @@
 "use client";
 
-// Student view: submit requests and follow only their OWN requests.
+// Student view: submit requests and follow only their OWN requests (the API returns
+// nothing else).
 import { useCallback, useState } from "react";
 import { CheckCircle2, ClipboardList, Clock, Hourglass, Plus, Wrench } from "lucide-react";
 
@@ -14,47 +15,75 @@ import {
   StatusBadge,
 } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { RequestForm } from "@/components/dashboard/content/maintenance/RequestForm";
-import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { ListSkeleton, LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import { RoomModal as Modal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
 import {
   WardenReportToast as Toast,
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { useMaintenance } from "@/hooks/useMaintenance";
-import { formatDay, locationLabel } from "@/lib/maintenance";
+import { useStudentMaintenance, useStudentRequest } from "@/hooks/useMaintenance";
+import { formatDay, locationLabel, type MaintRequest } from "@/lib/maintenance";
+
+type Dialog = { type: "new" } | { type: "view" | "cancel"; id: string } | null;
+
+function Detail({ id, listed, onClose, onCancel }: { id: string; listed: MaintRequest | undefined; onClose: () => void; onCancel: (r: MaintRequest) => void }) {
+  const { data, error } = useStudentRequest(id);
+  const request = data?.request ?? listed;
+  return (
+    <Modal title={request?.title ?? "Request"} description={id} icon={<Wrench className="h-[18px] w-[18px]" />} onClose={onClose}>
+      {!request ? (
+        error ? (
+          <p role="alert" className="text-[13px] font-medium text-red-500">
+            {error}
+          </p>
+        ) : (
+          <div aria-busy="true" aria-label="Loading request" className="h-32 animate-pulse rounded-xl bg-slate-200/50" />
+        )
+      ) : (
+        <RequestDetails request={request} showStudent={false} />
+      )}
+      <div className="mt-4 flex gap-2.5">
+        <button type="button" data-autofocus className={`${GLASS} flex-1`} onClick={onClose}>
+          Close
+        </button>
+        {request?.status === "submitted" && (
+          <button type="button" className={`${GLASS} flex-1 hover:!border-red-300 hover:!text-red-600`} onClick={() => onCancel(request)}>
+            Cancel Request
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
 
 export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
-  const { requests, create, cancel } = useMaintenance();
-  const { user, loading } = useCurrentUser();
-  const [dialog, setDialog] = useState<{ type: "new" } | { type: "view" | "cancel"; id: string } | null>(openNew ? { type: "new" } : null);
+  const { data, error, reload, create, cancel } = useStudentMaintenance();
+  const { user } = useCurrentUser();
+  const [dialog, setDialog] = useState<Dialog>(openNew ? { type: "new" } : null);
+  const [cancelling, setCancelling] = useState<{ request: MaintRequest; busy: boolean; error: string | null } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const close = useCallback(() => {
     setDialog(null);
-    setError(null);
+    setCancelling(null);
   }, []);
   const dismiss = useCallback(() => setToast(null), []);
+  const notify = (type: "success" | "error", message: string) => setToast({ id: Date.now(), type, message });
 
-  if (!requests || loading || !user) {
+  if (!data) {
     return (
       <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
-        <ListSkeleton />
+        {error ? <LoadError message={error} onRetry={reload} /> : <ListSkeleton />}
       </div>
     );
   }
 
-  // Only this student's own requests are ever read below.
-  const mine = requests.filter((r) => r.createdBy.kind === "student" && r.createdBy.id === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const count = (s: string) => mine.filter((r) => r.status === s).length;
-  const selected = dialog && dialog.type !== "new" ? (mine.find((r) => r.id === dialog.id) ?? null) : null;
-  const notify = (type: "success" | "error", message: string) => setToast({ id: Date.now(), type, message });
-
+  const { requests: mine, summary } = data;
   const cards = [
-    { label: "Total Requests", value: mine.length, caption: "all my requests", Icon: ClipboardList },
-    { label: "Submitted", value: count("submitted"), caption: "waiting for the warden", Icon: Hourglass },
-    { label: "In Progress", value: count("in_progress"), caption: "being worked on", Icon: Clock },
-    { label: "Resolved", value: count("resolved"), caption: "completed", Icon: CheckCircle2 },
+    { label: "Total Requests", value: summary.total, caption: "all my requests", Icon: ClipboardList },
+    { label: "Submitted", value: summary.submitted, caption: "waiting for the warden", Icon: Hourglass },
+    { label: "In Progress", value: summary.in_progress, caption: "being worked on", Icon: Clock },
+    { label: "Resolved", value: summary.resolved, caption: "completed", Icon: CheckCircle2 },
   ];
 
   return (
@@ -65,6 +94,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
           New Maintenance Request
         </button>
       </PageHeader>
+      {error && <LoadError message={error} onRetry={reload} />}
 
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {cards.map(({ label, value, caption, Icon }) => (
@@ -125,46 +155,28 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
       {dialog?.type === "new" && (
         <Modal title="New Maintenance Request" description="Your warden will review it." icon={<Wrench className="h-[18px] w-[18px]" />} onClose={close}>
           <RequestForm
-            fixed={{ block: user.hostelBlock ?? "", room: user.roomNumber ?? "" }}
+            fixed={{ block: user?.hostelBlock ?? "", room: user?.roomNumber ?? "" }}
             submitLabel="Submit Request"
             onCancel={close}
-            onSubmit={(values) => {
-              const id = create(values, { kind: "student", id: user.id, name: user.fullName, registerNumber: user.registerNumber ?? null });
+            onSubmit={async ({ title, category, description, priority, clientToken }) => {
+              const { failure, request } = await create({ title, category, description, priority, clientToken });
+              if (failure || !request) return failure?.message ?? "Something went wrong. Please try again.";
               setDialog(null);
-              notify("success", `Request ${id} submitted.`);
+              notify("success", `Request ${request.id} submitted.`);
+              return null;
             }}
           />
         </Modal>
       )}
-      {dialog && dialog.type !== "new" && !selected && (
-        <Modal title="Request not found" description="" icon={<Wrench className="h-[18px] w-[18px]" />} onClose={close}>
-          <p className="text-[13px] font-medium text-heading/70">This request is no longer available.</p>
-          <button type="button" className={`${GLASS} mt-4 w-full`} onClick={close}>
-            Close
-          </button>
-        </Modal>
+      {dialog?.type === "view" && !cancelling && (
+        <Detail id={dialog.id} listed={mine.find((r) => r.id === dialog.id)} onClose={close} onCancel={(request) => setCancelling({ request, busy: false, error: null })} />
       )}
-      {selected && dialog?.type === "view" && (
-        <Modal title={selected.title} description={selected.id} icon={<Wrench className="h-[18px] w-[18px]" />} onClose={close}>
-          <RequestDetails request={selected} showStudent={false} />
-          <div className="mt-4 flex gap-2.5">
-            <button type="button" data-autofocus className={`${GLASS} flex-1`} onClick={close}>
-              Close
-            </button>
-            {selected.status === "submitted" && (
-              <button type="button" className={`${GLASS} flex-1 hover:!border-red-300 hover:!text-red-600`} onClick={() => setDialog({ type: "cancel", id: selected.id })}>
-                Cancel Request
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
-      {selected && dialog?.type === "cancel" && (
-        <Modal title="Cancel this request?" description={selected.id} icon={<Wrench className="h-[18px] w-[18px]" />} onClose={close}>
+      {cancelling && (
+        <Modal title="Cancel this request?" description={cancelling.request.id} icon={<Wrench className="h-[18px] w-[18px]" />} onClose={close}>
           <p className="text-[13px] font-medium text-heading/70">The warden will no longer act on it. This cannot be undone.</p>
-          {error && (
+          {cancelling.error && (
             <p role="alert" className="mt-2 text-[12px] font-medium text-red-500">
-              {error}
+              {cancelling.error}
             </p>
           )}
           <div className="mt-4 flex gap-2.5">
@@ -173,15 +185,17 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
             </button>
             <button
               type="button"
-              className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-red-700"
-              onClick={() => {
-                const result = cancel(selected.id, user.id);
-                if (!result.ok) return setError(result.error);
-                setDialog(null);
-                notify("success", `Request ${selected.id} cancelled.`);
+              disabled={cancelling.busy}
+              className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              onClick={async () => {
+                setCancelling({ ...cancelling, busy: true, error: null });
+                const failure = await cancel(cancelling.request.id, cancelling.request.version);
+                if (failure) return setCancelling({ ...cancelling, busy: false, error: failure.message });
+                close();
+                notify("success", `Request ${cancelling.request.id} cancelled.`);
               }}
             >
-              Cancel Request
+              {cancelling.busy ? "Cancelling..." : "Cancel Request"}
             </button>
           </div>
         </Modal>

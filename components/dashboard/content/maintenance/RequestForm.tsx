@@ -2,7 +2,7 @@
 
 // One form for both roles. A Student's location is fixed from their profile; a
 // Warden picks any block (or Hostel-wide) and an optional room.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -21,6 +21,8 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 export interface RequestValues {
+  /** Identifies this form, so a repeated submit creates only one request. */
+  clientToken: string;
   title: string;
   category: MaintCategory;
   description: string;
@@ -35,11 +37,14 @@ interface Props {
   blocks?: string[];
   submitLabel: string;
   onCancel?: () => void;
-  onSubmit: (values: RequestValues) => void;
+  /** Resolves to an error message, or null once saved. */
+  onSubmit: (values: RequestValues) => Promise<string | null>;
 }
 
 export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmit }: Props) {
   const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const token = useRef(crypto.randomUUID());
   const {
     register,
     handleSubmit,
@@ -49,15 +54,21 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
     defaultValues: { title: "", category: "", description: "", priority: "normal", block: fixed?.block ?? "", room: fixed?.room ?? "" },
   });
 
-  const submit = handleSubmit((values) => {
+  const submit = handleSubmit(async (values) => {
     if (sending) return; // repeated clicks submit only once
     setSending(true);
-    onSubmit({
+    setFailure(null);
+    const error = await onSubmit({
       ...values,
+      clientToken: token.current,
       category: values.category as MaintCategory,
       block: fixed?.block ?? values.block,
       room: (fixed?.room ?? values.room) || null,
     });
+    if (error) {
+      setFailure(error);
+      setSending(false);
+    }
   });
 
   const field = (name: keyof Values, label: string, control: React.ReactNode) => (
@@ -119,6 +130,11 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
           <option value="normal">Normal</option>
           <option value="urgent">Urgent</option>
         </select>
+      )}
+      {failure && (
+        <p role="alert" className="text-[12px] font-medium text-red-500">
+          {failure}
+        </p>
       )}
       <div className="flex gap-2.5">
         {onCancel && (

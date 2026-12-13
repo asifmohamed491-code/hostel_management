@@ -2,7 +2,7 @@
 
 // Pieces shared by the Student and Warden Maintenance pages.
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronRight, Info, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import {
@@ -72,10 +72,6 @@ export function PageHeader({
         </div>
         {children}
       </div>
-      <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        Preview only: sample maintenance requests. Changes stay in this browser and are not saved to the hostel records.
-      </p>
     </>
   );
 }
@@ -115,11 +111,11 @@ export function Timeline({ request }: { request: MaintRequest }) {
   return (
     <ol className="flex flex-col gap-2.5 border-l-2 border-primary/20 pl-4">
       {request.history.map((entry, i) => {
-        const remark = i > 0 && request.history[i - 1]!.status === entry.status && entry.status === request.history[i - 1]!.status && entry.status !== "submitted";
+        const remark = entry.kind === "remarks";
         return (
           <li key={`${entry.at}-${i}`} className="relative">
             <span className="absolute -left-[22px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary" />
-            <p className="text-[12.5px] font-semibold text-heading">{remark ? "Remarks updated" : STATUS_LABEL[entry.status]}</p>
+            <p className="text-[12.5px] font-semibold text-heading">{remark ? "Remarks updated" : entry.kind === "created" ? "Submitted" : STATUS_LABEL[entry.status]}</p>
             <p className="text-[11.5px] font-medium text-heading/50">
               {entry.by}, {formatDateTime(entry.at)}
             </p>
@@ -160,7 +156,6 @@ export function RequestDetails({ request: r, showStudent }: { request: MaintRequ
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={r.status} />
         <PriorityBadge priority={r.priority} />
-        {r.isSample && <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">Sample</span>}
       </div>
       <Progress status={r.status} />
       <div>

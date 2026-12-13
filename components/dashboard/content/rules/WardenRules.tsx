@@ -89,8 +89,10 @@ export function WardenRules() {
   }, [filters.query]);
 
   useEffect(() => {
-    if (data && data.page !== page) setPage(data.page); // the server clamps an out-of-range page
-  }, [data, page]);
+    // The server clamps an out-of-range page. Only trust a response for the current request:
+    // right after clicking Next, `data` is still the previous page.
+    if (data && ready && data.page !== page) setPage(data.page);
+  }, [data, ready, page]);
 
   const notify = (type: "success" | "error", message: string) => setToast({ id: Date.now(), type, message });
   function update(patch: Partial<typeof NO_FILTERS>) {
