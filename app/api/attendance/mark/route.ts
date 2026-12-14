@@ -9,6 +9,9 @@
 // 5. Server-side Haversine geofence calculation (<= HOSTEL_RADIUS_METERS),
 //    using the same evaluateGeofence() the student UI uses for instant feedback
 // 6. Creates notifications for the student & wardens
+// 7. Records a personal-data-free QR scan outcome for the ESP32 terminal (best-effort; never
+//    changes any response below): "verified" only after a COMPLETE success, "invalid" for an
+//    unknown/replaced QR, "expired" for an expired one.
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +23,7 @@ import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE, getHostelGeofence, evaluateGeofence } from "@/lib/constants/geofence";
 import { getAttendanceDate } from "@/lib/attendance-date";
+import { recordQrScanEvent } from "@/lib/qr-scan-events";
 
 function formatTime(date: Date): string {
   return date.toLocaleTimeString("en-IN", {
@@ -88,6 +92,7 @@ export async function POST(request: NextRequest) {
     const session = await AttendanceSession.findOne({ token: scannedToken });
 
     if (!session) {
+      await recordQrScanEvent("invalid");
       return NextResponse.json(
         {
           code: "INVALID_QR",
@@ -101,6 +106,7 @@ export async function POST(request: NextRequest) {
     // An EXPIRED session is reported as SESSION_EXPIRED below even if /status already flagged it
     // inactive; INVALID_QR here is only for sessions replaced/deactivated before they expired.
     if (!session.active && now.getTime() < new Date(session.expiresAt).getTime()) {
+      await recordQrScanEvent("invalid");
       return NextResponse.json(
         {
           code: "INVALID_QR",
@@ -117,6 +123,7 @@ export async function POST(request: NextRequest) {
         { $set: { active: false } }
       );
 
+      await recordQrScanEvent("expired");
       return NextResponse.json(
         {
           code: "SESSION_EXPIRED",
@@ -129,6 +136,7 @@ export async function POST(request: NextRequest) {
     // â”€â”€ 8. Ensure this session is the current active session in the database â”€â”€
     const currentActiveSession = await AttendanceSession.findOne({ active: true }).sort({ createdAt: -1 });
     if (!currentActiveSession || currentActiveSession._id.toString() !== session._id.toString()) {
+      await recordQrScanEvent("invalid");
       return NextResponse.json(
         {
           code: "INVALID_QR",
@@ -291,6 +299,9 @@ export async function POST(request: NextRequest) {
     } catch (notifErr) {
       console.warn("Failed to create attendance notifications:", notifErr);
     }
+
+    // QR + session + duplicate + GPS/geofence all passed and the record exists → genuine success
+    await recordQrScanEvent("verified");
 
     return NextResponse.json(
       {
