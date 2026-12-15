@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 const REFRESH_MS = 12_000;
 const FALLBACK = "Unable to load the data. Please try again.";
 
-export function useLiveJson<T>(url: string | null) {
+export function useLiveJson<T>(url: string | null, intervalMs: number = REFRESH_MS) {
   const [state, setState] = useState<{ url: string; body: T } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -38,16 +38,16 @@ export function useLiveJson<T>(url: string | null) {
     }
 
     void load();
-    const timer = window.setInterval(load, REFRESH_MS);
+    const timer = intervalMs > 0 ? window.setInterval(load, intervalMs) : 0;
     window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", load);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [url, reloadKey]);
+  }, [url, intervalMs, reloadKey]);
 
   return {
     data: state?.body ?? null,

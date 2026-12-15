@@ -96,6 +96,7 @@ const maintenanceSchema = new Schema<IMaintenanceRequest>(
 maintenanceSchema.index({ status: 1, createdAt: -1 }); // Warden open list
 maintenanceSchema.index({ status: 1, completedAt: -1 }); // Warden history
 maintenanceSchema.index({ createdBy: 1, createdAt: -1 }); // a Student's own requests
+maintenanceSchema.index({ createdAt: -1 }); // Reports: date range, newest first
 maintenanceSchema.index({ category: 1 });
 maintenanceSchema.index({ priority: 1 });
 maintenanceSchema.index({ block: 1 });

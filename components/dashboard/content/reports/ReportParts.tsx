@@ -1,39 +1,12 @@
 "use client";
 
 // Pieces shared by the Occupancy and Maintenance report pages.
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, ChevronRight as Crumb, FileSpreadsheet, FileText, Info, Loader2, RefreshCw, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronRight as Crumb, FileSpreadsheet, FileText, Loader2, RefreshCw, type LucideIcon } from "lucide-react";
 
 import { GLASS } from "@/components/dashboard/content/rules/RulesParts";
 
 export { FIELD, GLASS, PRIMARY } from "@/components/dashboard/content/rules/RulesParts";
-
-/** Loads preview data after mount (so dates match the viewer's clock) and re-creates it on Refresh. */
-export function usePreview<T>(build: () => T) {
-  const [data, setData] = useState<T | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [at, setAt] = useState<Date | null>(null);
-
-  useEffect(() => {
-    setData(build());
-    setAt(new Date());
-    // build is a stable module function
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    window.setTimeout(() => {
-      setData(build());
-      setAt(new Date());
-      setRefreshing(false);
-    }, 500);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return { data, refreshing, refresh, at };
-}
 
 export function ReportHeader({
   title,
@@ -47,7 +20,7 @@ export function ReportHeader({
 }: {
   title: string;
   subtitle: string;
-  at: Date | null;
+  at: string | null;
   refreshing: boolean;
   onRefresh: () => void;
   onExport: (format: "pdf" | "xlsx") => void;
@@ -87,10 +60,8 @@ export function ReportHeader({
           </button>
         </div>
       </div>
-      <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/90 px-3.5 py-2.5 text-[12.5px] font-semibold text-amber-800">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        Preview only: demo data, not connected to the hostel database.
-        {at && <span className="font-medium"> Generated {at.toLocaleTimeString("en-IN")}.</span>}
+      <p className="text-[12px] font-medium text-heading/50">
+        Live data from the hostel database.{at && ` Updated ${new Date(at).toLocaleTimeString("en-IN")}.`}
       </p>
     </>
   );
