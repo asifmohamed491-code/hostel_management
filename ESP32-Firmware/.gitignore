@@ -1,0 +1,17 @@
+# Private configuration
+oasys_config.h
+*.local
+*.bak
+*.tmp
+
+# Secrets and private keys
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+
+# Build artifacts
+build/
+.cache/
