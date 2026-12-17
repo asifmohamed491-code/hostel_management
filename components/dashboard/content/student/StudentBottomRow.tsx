@@ -363,6 +363,9 @@ function StudentQuickActionsCard() {
     if (actionId === "food-menu") {
       router.push("/dashboard/student/food-menu");
     }
+    if (actionId === "food-feedback") {
+      router.push("/dashboard/student/food-feedback");
+    }
     if (actionId === "view-room") {
       router.push("/dashboard/student/room");
     }
