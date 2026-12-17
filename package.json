@@ -8,13 +8,16 @@
     "start": "next start",
     "lint": "eslint .",
     "seed:admin": "tsx --env-file=.env.local scripts/seed-admin.ts",
-    "seed:demo": "tsx --env-file=.env.local scripts/seed-demo-hostel.ts"
+    "seed:demo": "tsx --env-file=.env.local scripts/seed-demo-hostel.ts",
+    "test:passkey": "tsx --test tests/passkey/webauthn.test.ts tests/passkey/validation.test.ts tests/passkey/db.test.ts tests/passkey/service.test.ts tests/passkey/routes.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.6",
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^3.10.0",
     "@serwist/next": "^9.5.12",
+    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/server": "^13.3.3",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",
     "dotenv": "^16.4.7",
