@@ -1,8 +1,6 @@
 "use client";
 
-import { useRef } from "react";
 import { Users } from "lucide-react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
 import { cn } from "@/lib/cn";
@@ -15,8 +13,6 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function RecentAttendanceTable() {
-  const tableRef = useRef<HTMLDivElement>(null);
-  const hasAnimatedRef = useRef(false);
   const { stats } = useWardenAttendanceStats();
 
   // Deduplicate by unique database attendance record ID
@@ -29,53 +25,6 @@ export function RecentAttendanceTable() {
     }
   }
 
-  useGSAP(
-    () => {
-      const rowElements = tableRef.current
-        ? gsap.utils.toArray<HTMLElement>(".table-row-item", tableRef.current)
-        : [];
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      if (!rowElements.length) return;
-
-      if (prefersReducedMotion() || hasAnimatedRef.current) {
-        gsap.set(rowElements, { opacity: 1, y: 0 });
-        hasAnimatedRef.current = true;
-        return;
-      }
-
-      const tl = gsap.timeline({
-        defaults: { ease: "power2.out" },
-        scrollTrigger: {
-          trigger: tableRef.current,
-          scroller: scrollerEl,
-          start: "top 85%",
-          once: true,
-        },
-        onComplete: () => {
-          hasAnimatedRef.current = true;
-        },
-      });
-
-      // Step-by-Step One-by-One Row GSAP Sequence (Runs once on mount)
-      tl.fromTo(
-        rowElements,
-        {
-          opacity: 0,
-          y: 15,
-        },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.5,
-          stagger: 0.1,
-        }
-      );
-    },
-    { scope: tableRef, dependencies: [rows.length] }
-  );
-
   return (
     <DashboardCard
       title="Recent Attendance Table"
@@ -83,7 +32,7 @@ export function RecentAttendanceTable() {
       bodyClassName="flex flex-1 flex-col px-[19px] pb-3.5 pt-3 overflow-hidden"
     >
       {/* Outer wrapper: only handles horizontal scroll on mobile, strictly prevents vertical scroll */}
-      <div ref={tableRef} className="flex flex-1 flex-col overflow-x-auto overflow-y-hidden">
+      <div className="flex flex-1 flex-col overflow-x-auto overflow-y-hidden">
         <div className="min-w-[600px] flex flex-1 flex-col overflow-hidden">
           {/* Header - Fixed & Pinned at the top */}
           <div className="grid grid-cols-[24px_1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 border-b border-heading/[0.06] pb-2 text-[11.5px] font-semibold uppercase tracking-wide text-heading/35 shrink-0">
@@ -103,11 +52,11 @@ export function RecentAttendanceTable() {
               <p className="text-[11px] text-slate-400">Recorded attendance will be listed here</p>
             </div>
           ) : (
-            <div className="flex flex-col divide-y divide-heading/[0.05] max-h-[148px] overflow-y-auto oasys-scrollbar pr-1.5">
+            <div data-rows className="flex flex-col divide-y divide-heading/[0.05] max-h-[148px] overflow-y-auto oasys-scrollbar pr-1.5">
               {rows.map((row) => (
                 <div
                   key={row.id}
-                  className="table-row-item grid grid-cols-[24px_1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 py-2.5 shrink-0"
+                  className="grid grid-cols-[24px_1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 py-2.5 shrink-0"
                 >
                   <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" aria-label={`Select ${row.name}`} />
                   <div className="flex min-w-0 items-center gap-2.5">

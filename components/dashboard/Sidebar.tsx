@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { LOGOUT_ITEM, type NavItem } from "@/lib/dashboard-nav";
-import { useRoleNavSections } from "@/hooks/useRoleNavSections";
+import { useRoleNav } from "@/hooks/useRoleNavSections";
+import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-plugins";
 import { useLogout } from "@/hooks/useLogout";
 
 function NavRow({
@@ -66,6 +67,7 @@ function NavRow({
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
+          data-active={active}
           className={rowClass}
           aria-expanded={open}
         >
@@ -97,7 +99,7 @@ function NavRow({
   }
 
   return (
-    <Link href={item.href} onClick={onNavigate} className={rowClass}>
+    <Link href={item.href} onClick={onNavigate} data-active={active} className={rowClass}>
       {rowContent}
     </Link>
   );
@@ -119,7 +121,25 @@ export function SidebarNavContent({ onNavigate }: { onNavigate?: () => void } = 
 
   // Same Sidebar nav for every role — only the nav items change, driven
   // entirely by lib/dashboard-nav.ts.
-  const navSections = useRoleNavSections();
+  const { sections: navSections, role, loading } = useRoleNav();
+
+  // Warden only: the menu slides in once, after the signed-in user has loaded.
+  // Every other role keeps the static menu.
+  const navRef = useRef<HTMLElement>(null);
+  const onWardenPage = pathname.startsWith("/dashboard/warden");
+  const isWarden = role ? role === "warden" : onWardenPage;
+
+  useGSAP(
+    () => {
+      if (loading || !onWardenPage || !isWarden || prefersReducedMotion() || !navRef.current) return;
+      gsap.fromTo(
+        navRef.current.querySelectorAll("[data-nav-item]"),
+        { opacity: 0, x: -14 },
+        { opacity: 1, x: 0, duration: 0.4, ease: "power3.out", stagger: 0.035, clearProps: "opacity,transform" }
+      );
+    },
+    { dependencies: [loading] }
+  );
 
   const isActive = (item: NavItem) =>
     pathname === item.href ||
@@ -146,22 +166,19 @@ export function SidebarNavContent({ onNavigate }: { onNavigate?: () => void } = 
         </div>
 
         {/* Nav */}
-        <nav className="px-3.5 pt-1">
+        <nav ref={navRef} className={cn("px-3.5 pt-1", isWarden && "warden-nav", onWardenPage && loading && "opacity-0")}>
           {navSections.map((section, idx) => (
             <div key={section.label ?? idx} className={idx === 0 ? "mb-1" : "mt-4"}>
               {section.label && (
-                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-heading/35">
+                <p data-nav-item className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-heading/35">
                   {section.label}
                 </p>
               )}
               <div className="flex flex-col gap-0.5">
                 {section.items.map((item) => (
-                  <NavRow
-                    key={item.href}
-                    item={item}
-                    active={isActive(item)}
-                    onNavigate={onNavigate}
-                  />
+                  <div key={item.href} data-nav-item>
+                    <NavRow item={item} active={isActive(item)} onNavigate={onNavigate} />
+                  </div>
                 ))}
               </div>
             </div>

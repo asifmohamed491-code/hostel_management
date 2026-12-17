@@ -17,11 +17,14 @@ import { DashboardSkeleton } from "@/components/dashboard/content/DashboardSkele
 import { WelcomeAttendanceRow } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { WardenAttendanceCard } from "@/components/dashboard/content/warden/WardenAttendanceCard";
 import { StatCardsRow } from "@/components/dashboard/content/StatCardsRow";
+import { WardenReveal } from "@/components/dashboard/content/warden/WardenMotion";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ChartsRow } from "@/components/dashboard/content/ChartsRow";
 import { BottomRow } from "@/components/dashboard/content/BottomRow";
 
 function DashboardContent() {
   const { isDashboardReady, error, refetch } = useWardenAttendanceStats();
+  const { user, loading: userLoading } = useCurrentUser();
 
   // If there was an error and no previous data could be loaded
   if (error && !isDashboardReady) {
@@ -53,33 +56,34 @@ function DashboardContent() {
   }
 
   // Unified loading state: render complete skeleton until ALL data is ready
-  if (!isDashboardReady) {
+  if (!isDashboardReady || userLoading) {
     return <DashboardSkeleton />;
   }
 
-  // Once ready: render the ENTIRE real dashboard at once
+  // Once ready: render the ENTIRE real dashboard at once. Mounting WardenReveal is
+  // what starts the entrance, so it always plays on real data.
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5 transition-opacity duration-300">
-      <div className="xl:h-[232px] xl:shrink-0">
-        <WelcomeAttendanceRow />
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+      <div data-reveal-group className="xl:h-[232px] xl:shrink-0">
+        <WelcomeAttendanceRow wardenName={user?.fullName?.trim() || "Warden"} />
       </div>
 
       <div className="w-full">
         <WardenAttendanceCard />
       </div>
 
-      <div className="xl:shrink-0">
+      <div data-reveal-group className="xl:shrink-0">
         <StatCardsRow />
       </div>
 
-      <div className="xl:min-h-[210px]">
+      <div data-reveal-group className="xl:min-h-[210px]">
         <ChartsRow />
       </div>
 
-      <div className="xl:h-[228px] xl:shrink-0 xl:pb-1">
+      <div data-reveal-group className="xl:h-[228px] xl:shrink-0 xl:pb-1">
         <BottomRow />
       </div>
-    </div>
+    </WardenReveal>
   );
 }
 

@@ -2,7 +2,6 @@
 
 import { useRef } from "react";
 import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
-import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
 
 export interface WelcomeCardProps {
@@ -91,11 +90,6 @@ export function WelcomeCard({
 }
 
 function TodayAttendanceCard() {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const percentRef = useRef<HTMLSpanElement>(null);
-  const circleRef = useRef<SVGCircleElement>(null);
-  const hasAnimatedRef = useRef(false);
-
   const { stats } = useWardenAttendanceStats();
   const todayAttendance = stats?.todayAttendance || {
     present: 0,
@@ -117,115 +111,8 @@ function TodayAttendanceCard() {
     { label: "Absent", value: todayAttendance.absent },
   ];
 
-  useGSAP(
-    () => {
-      if (prefersReducedMotion()) {
-        gsap.set([circleRef.current, ".stat-num-value"], { clearProps: "all" });
-        if (percentRef.current) {
-          percentRef.current.textContent = `${todayAttendance.attendancePct}%`;
-        }
-        gsap.utils.toArray<HTMLElement>(".stat-num-value").forEach((el, index) => {
-          el.textContent = `${todayStats[index]?.value ?? 0}`;
-        });
-        if (circleRef.current) {
-          gsap.set(circleRef.current, { strokeDashoffset: targetOffset });
-        }
-        hasAnimatedRef.current = true;
-        return;
-      }
-
-      if (!cardRef.current) return;
-
-      // If already animated once on initial load, update stroke and numbers smoothly without replaying entrance
-      if (hasAnimatedRef.current) {
-        if (circleRef.current) {
-          gsap.to(circleRef.current, {
-            strokeDashoffset: targetOffset,
-            duration: 0.8,
-            ease: "power2.out",
-          });
-        }
-        if (percentRef.current) {
-          percentRef.current.textContent = `${todayAttendance.attendancePct}%`;
-        }
-        const statElements = gsap.utils.toArray<HTMLElement>(".stat-num-value");
-        statElements.forEach((el, index) => {
-          const newVal = `${todayStats[index]?.value ?? 0}`;
-          if (el.textContent !== newVal) {
-            el.textContent = newVal;
-          }
-        });
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      const tl = gsap.timeline({
-        defaults: { ease: "power2.out" },
-        scrollTrigger: {
-          trigger: cardRef.current,
-          scroller: scrollerEl,
-          start: "top 90%",
-          once: true,
-        },
-        onComplete: () => {
-          hasAnimatedRef.current = true;
-        },
-      });
-
-      if (circleRef.current) {
-        tl.fromTo(
-          circleRef.current,
-          { strokeDashoffset: circumference },
-          { strokeDashoffset: targetOffset, duration: 1.4, ease: "power3.inOut" },
-          0
-        );
-      }
-
-      if (percentRef.current) {
-        const obj = { val: 0 };
-        tl.to(
-          obj,
-          {
-            val: todayAttendance.attendancePct,
-            duration: 1.4,
-            ease: "power3.inOut",
-            onUpdate: () => {
-              if (percentRef.current) {
-                percentRef.current.textContent = `${Math.round(obj.val)}%`;
-              }
-            },
-          },
-          0
-        );
-      }
-
-      const statElements = gsap.utils.toArray<HTMLElement>(".stat-num-value");
-      statElements.forEach((el, index) => {
-        const targetVal = todayStats[index]?.value || 0;
-        const obj = { val: 0 };
-
-        tl.to(
-          obj,
-          {
-            val: targetVal,
-            duration: 1.2,
-            ease: "power2.out",
-            onUpdate: () => {
-              el.textContent = `${Math.round(obj.val)}`;
-            },
-          },
-          0.2 + index * 0.1
-        );
-      });
-    },
-    { scope: cardRef, dependencies: [todayAttendance] }
-  );
-
   return (
     <div
-      ref={cardRef}
       className="today-card relative h-full flex-1 overflow-hidden rounded-[20px]"
       style={{
         backgroundImage:
@@ -270,7 +157,7 @@ function TodayAttendanceCard() {
                 <p className="text-[12.5px] font-semibold text-heading/70 xl:text-sm">
                   {stat.label}
                 </p>
-                <p className="stat-num-value mt-0.5 text-xl font-bold text-heading xl:text-[26px]">
+                <p data-count className="mt-0.5 text-xl font-bold text-heading xl:text-[26px]">
                   {stat.value}
                 </p>
               </div>
@@ -288,14 +175,15 @@ function TodayAttendanceCard() {
                 fill="transparent"
               />
               <circle
-                ref={circleRef}
+                data-ring
+                className="transition-[stroke-dashoffset] duration-700 ease-out"
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
                 stroke="#5a34c9"
                 strokeWidth={strokeWidth}
                 strokeDasharray={circumference}
-                strokeDashoffset={circumference}
+                strokeDashoffset={targetOffset}
                 strokeLinecap="round"
                 fill="transparent"
               />
@@ -303,7 +191,7 @@ function TodayAttendanceCard() {
 
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
               <span
-                ref={percentRef}
+                data-count
                 className="text-xl font-bold leading-none text-heading xl:text-2xl"
               >
                 {todayAttendance.attendancePct}%
@@ -319,13 +207,10 @@ function TodayAttendanceCard() {
   );
 }
 
-export function WelcomeAttendanceRow() {
-  const { user, loading } = useCurrentUser();
-  const safeWardenName = user?.fullName?.trim() || "Warden";
-
+export function WelcomeAttendanceRow({ wardenName }: { wardenName: string }) {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 lg:flex-row xl:gap-6">
-      <WelcomeCard name={loading ? "Warden" : safeWardenName} />
+    <div data-reveal-group className="flex h-full min-h-0 flex-col gap-4 lg:flex-row xl:gap-6">
+      <WelcomeCard name={wardenName} />
       <TodayAttendanceCard />
     </div>
   );

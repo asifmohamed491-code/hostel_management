@@ -17,6 +17,7 @@ import {
   PageHeader,
   PreviewNotice,
 } from "@/components/dashboard/content/food-feedback/FeedbackParts";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { BarChart } from "@/components/dashboard/content/reports/ReportCharts";
 import {
   WardenReportToast as Toast,
@@ -79,8 +80,8 @@ export function WardenFoodFeedback() {
     setPage(1);
   }
 
-  return shell(
-    <>
+  return (
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Review and respond to meal feedback from every hostel block." date={todayKey()} />
       <PreviewNotice
         switcher={switcher}
@@ -101,7 +102,7 @@ export function WardenFoodFeedback() {
         <WardenFeedbackFilters filters={filters} onChange={changeFilters} blocks={blocks} />
       </DashboardCard>
 
-      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
         {cards.map(({ label, value, caption, Icon }) => (
           <div key={label} className="sa-dashboard-card sa-dashboard-card--stat rounded-[22px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px]">
             <div className="flex items-center justify-between gap-2">
@@ -110,13 +111,13 @@ export function WardenFoodFeedback() {
                 <Icon className="h-4 w-4" aria-hidden />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-heading">{value}</p>
+            <p data-count className="mt-2 text-2xl font-bold text-heading">{value}</p>
             <p className="text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div data-reveal-group className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <DashboardCard
           title="Meal-wise Rating Analysis"
           subtitle="Average overall rating out of 5, and number of entries"
@@ -175,7 +176,9 @@ export function WardenFoodFeedback() {
               </button>
             </div>
           ) : (
-            <WardenFeedbackList entries={shown} onView={setViewing} />
+            <WardenSwap id={`${current}|${JSON.stringify(filters)}`}>
+              <WardenFeedbackList entries={shown} onView={setViewing} />
+            </WardenSwap>
           )}
         </div>
         {totalPages > 1 && (
@@ -208,6 +211,6 @@ export function WardenFoodFeedback() {
         />
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </>
+    </WardenReveal>
   );
 }

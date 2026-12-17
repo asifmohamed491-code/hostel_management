@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
+import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { WardenReveal } from "@/components/dashboard/content/warden/WardenMotion";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ROLE_LABELS, getInitials } from "@/lib/user-display";
 import {
@@ -33,7 +35,15 @@ const ASSIGNED_HOSTEL_BLOCK = NOT_AVAILABLE;
 export function WardenAccountDetails() {
   const { user, loading } = useCurrentUser();
 
-  const fullName = user?.fullName?.trim() || (loading ? "Loading..." : "Warden");
+  if (loading) {
+    return (
+      <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+        <ListSkeleton />
+      </div>
+    );
+  }
+
+  const fullName = user?.fullName?.trim() || "Warden";
   const roleLabel = user ? ROLE_LABELS[user.role] : ROLE_LABELS.warden;
   const initials = user ? getInitials(user.fullName) : "";
 
@@ -42,7 +52,7 @@ export function WardenAccountDetails() {
   const department = user?.department?.trim() || NOT_AVAILABLE;
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <AccountDetailsPageHeader dashboardHref="/dashboard/warden" />
 
       <ProfileSummaryCard
@@ -57,7 +67,7 @@ export function WardenAccountDetails() {
       />
 
       {/* Info cards (2-column Grid) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
+      <div data-reveal-group className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
         {/* Personal Information */}
         <DashboardCard
           title="Personal Information"
@@ -102,6 +112,6 @@ export function WardenAccountDetails() {
         {/* Account Security (Matched Full Height with Hostel Info) */}
         <AccountSecurityCard icon={<ShieldCheck className="h-[18px] w-[18px]" />} />
       </div>
-    </div>
+    </WardenReveal>
   );
 }

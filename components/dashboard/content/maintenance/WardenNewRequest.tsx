@@ -10,6 +10,7 @@ import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { GLASS, PRIMARY, PageHeader } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { RequestForm } from "@/components/dashboard/content/maintenance/RequestForm";
 import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { createWardenRequest, useMaintenanceBlocks } from "@/hooks/useMaintenance";
 
 export function WardenNewRequest() {
@@ -17,12 +18,19 @@ export function WardenNewRequest() {
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
 
-  return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
-      <PageHeader home="/dashboard/warden" title="New Maintenance Request" subtitle="Create a request for any hostel block, or the whole hostel." crumb="New Request" />
-      {!blocks ? (
+  if (!blocks) {
+    return (
+      <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
         <ListSkeleton />
-      ) : createdId ? (
+      </div>
+    );
+  }
+
+  return (
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+      <PageHeader home="/dashboard/warden" title="New Maintenance Request" subtitle="Create a request for any hostel block, or the whole hostel." crumb="New Request" />
+      <WardenSwap id={createdId ?? `form-${formKey}`}>
+      {createdId ? (
         <DashboardCard className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col items-center gap-3 px-4 py-12 text-center">
           <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden />
           <p className="text-[16px] font-semibold text-heading">Request {createdId} created.</p>
@@ -58,6 +66,7 @@ export function WardenNewRequest() {
           />
         </DashboardCard>
       )}
-    </div>
+      </WardenSwap>
+    </WardenReveal>
   );
 }

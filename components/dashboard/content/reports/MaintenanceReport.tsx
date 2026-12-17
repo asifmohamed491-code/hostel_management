@@ -12,6 +12,7 @@ import { WardenRequestModal } from "@/components/dashboard/content/maintenance/W
 import { BarChart, DonutChart, TrendChart } from "@/components/dashboard/content/reports/ReportCharts";
 import { EmptyNote, FIELD, GLASS, Pager, ReportHeader, ReportSkeleton, StatCards } from "@/components/dashboard/content/reports/ReportParts";
 import { LoadError } from "@/components/dashboard/content/rules/RulesParts";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { fetchAll, useMaintenanceReport } from "@/hooks/useReports";
 import { cn } from "@/lib/cn";
 import { MAINT_CATEGORIES, STATUS_LABEL, formatDay } from "@/lib/maintenance";
@@ -111,7 +112,7 @@ export function MaintenanceReport() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <ReportHeader title="Maintenance Report" subtitle="Maintenance statistics and trends across the hostel." at={data.generatedAt} refreshing={!ready} onRefresh={reload} onExport={download} exporting={exporting} disabled={s.total === 0} />
       {error && <LoadError message={error} onRetry={reload} />}
       {exportError && <LoadError message={exportError} onRetry={() => setExportError(null)} />}
@@ -167,7 +168,7 @@ export function MaintenanceReport() {
         </div>
       </DashboardCard>
 
-      <div aria-live="polite" className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
+      <div data-reveal-group aria-live="polite" className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
         <StatCards stats={stats} columns="md:grid-cols-4 xl:grid-cols-7" />
 
         <DashboardCard title="Block-wise Maintenance" subtitle="Select a block to filter the whole report" icon={<Wrench className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="px-[15px] py-4 sm:px-[19px]">
@@ -182,7 +183,7 @@ export function MaintenanceReport() {
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-rows>
                   {blocks.map((b) => (
                     <tr key={b.block} className={cn("border-t border-slate-200/70", filters.block === b.block && "bg-primary/[0.07]")}>
                       <th scope="row" className="px-3 py-2.5 text-left">
@@ -222,7 +223,7 @@ export function MaintenanceReport() {
           </DashboardCard>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            <div data-reveal-group className="grid grid-cols-1 gap-4 xl:grid-cols-3">
               <DashboardCard title="Category-wise Requests" className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="px-[15px] py-4">
                 <BarChart label="Requests by category" data={[...categories.map((c) => ({ label: c.category, value: c.count })), ...(data.uncategorised ? [{ label: "Uncategorised", value: data.uncategorised }] : [])]} />
               </DashboardCard>
@@ -243,6 +244,7 @@ export function MaintenanceReport() {
             </div>
 
             <DashboardCard title="Recent Maintenance Requests" subtitle={`Showing ${data.total} requests, newest first`} icon={<ClipboardList className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col gap-4 px-[15px] py-4 sm:px-[19px]">
+              <WardenSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
               <div className="oasys-scrollbar hidden overflow-x-auto xl:block">
                 <table className="w-full min-w-[980px] text-left text-[12.5px]">
                   <thead>
@@ -254,7 +256,7 @@ export function MaintenanceReport() {
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody data-rows>
                     {requests.map((r) => (
                       <tr key={r.id} className="border-t border-slate-200/70">
                         <th scope="row" className="px-3 py-2.5 text-left font-semibold text-primary">
@@ -287,7 +289,7 @@ export function MaintenanceReport() {
                   </tbody>
                 </table>
               </div>
-              <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+              <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
                 {requests.map((r) => (
                   <li key={r.id} className="sa-student-action-btn flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5">
                     <div className="flex items-center justify-between gap-2">
@@ -312,6 +314,7 @@ export function MaintenanceReport() {
                   </li>
                 ))}
               </ul>
+              </WardenSwap>
               <Pager page={data.page} pages={data.totalPages} onPage={setPage} />
             </DashboardCard>
           </>
@@ -319,6 +322,6 @@ export function MaintenanceReport() {
       </div>
 
       {viewing && <WardenRequestModal requestId={viewing} readOnly onClose={() => setViewing(null)} onDone={() => setViewing(null)} />}
-    </div>
+    </WardenReveal>
   );
 }

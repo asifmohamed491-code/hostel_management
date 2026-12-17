@@ -227,6 +227,54 @@
   }
 }
 
+/* Warden pages (WardenMotion.tsx). The page background is a smooth gradient, so
+   blurring it behind each card is barely visible, yet it made the browser re-blur
+   every card on every scrolled or animated frame. */
+.warden-motion :is(.sa-dashboard-card, .sa-student-action-btn, .liquid-glass, .welcome-card, .today-card *),
+.warden-motion [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Warden sidebar: the selected background sweeps in and icons nudge on hover */
+.warden-nav [data-active] {
+  isolation: isolate;
+}
+
+.warden-nav [data-active="true"] {
+  background-color: transparent;
+}
+
+.warden-nav [data-active="true"]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: #e3d8fb;
+  transform-origin: left center;
+  animation: wardenNavActive 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  content: "";
+}
+
+.warden-nav [data-active] > svg:first-child {
+  transition: transform 0.2s ease-out, color 0.15s ease;
+}
+
+.warden-nav [data-active]:hover > svg:first-child {
+  transform: translateX(2px) scale(1.08);
+}
+
+@keyframes wardenNavActive {
+  from {
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

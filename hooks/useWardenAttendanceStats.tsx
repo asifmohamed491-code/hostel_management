@@ -110,6 +110,10 @@ export function WardenAttendanceStatsProvider({
   const [isDashboardReady, setIsDashboardReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasDataRef = useRef(false);
+  const busyRef = useRef(false);
+  const lastBodyRef = useRef("");
+
   // Guard against state updates if unmounted
   const isMountedRef = useRef(true);
   useEffect(() => {
@@ -119,8 +123,12 @@ export function WardenAttendanceStatsProvider({
     };
   }, []);
 
-  const fetchDashboardData = useCallback(async (isBackground = false) => {
-    if (!isBackground && !isDashboardReady) {
+  // Must stay referentially stable: the polling effect below depends on it, so
+  // depending on the fetched state here would refetch after every response.
+  const fetchDashboardData = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    if (!hasDataRef.current) {
       setLoading(true);
       setError(null);
     }
@@ -181,35 +189,43 @@ export function WardenAttendanceStatsProvider({
       statsData.recentCheckins = deduplicatedCheckins;
       statsData.recentAttendanceTable = deduplicatedTable;
 
-      setStats(statsData);
-      setSession(sessionData);
+      // An unchanged refresh must not re-render the whole dashboard.
+      const body = JSON.stringify(statsData);
+      if (body !== lastBodyRef.current) {
+        lastBodyRef.current = body;
+        setStats(statsData);
+      }
+      setSession((current) =>
+        JSON.stringify(current) === JSON.stringify(sessionData) ? current : sessionData
+      );
+      hasDataRef.current = true;
       setIsDashboardReady(true);
       setError(null);
     } catch (err) {
-      if (!isMountedRef.current) return;
       // If we don't have data yet, show error state
-      if (!stats) {
+      if (isMountedRef.current && !hasDataRef.current) {
         setError(err instanceof Error ? err.message : "Unable to load dashboard data");
       }
     } finally {
+      busyRef.current = false;
       if (isMountedRef.current) {
         setLoading(false);
       }
     }
-  }, [isDashboardReady, stats]);
+  }, []);
 
   useEffect(() => {
     // Initial fetch on mount
-    fetchDashboardData(false);
+    void fetchDashboardData();
 
-    // Single synchronized background refresh every 15 seconds
+    // Single synchronized background refresh every 15 seconds, paused in hidden tabs
     const interval = setInterval(() => {
-      fetchDashboardData(true);
+      if (document.visibilityState === "visible") void fetchDashboardData();
     }, 15000);
 
     // Single focus listener for silent synchronization
     const handleFocus = () => {
-      fetchDashboardData(true);
+      void fetchDashboardData();
     };
     window.addEventListener("focus", handleFocus);
 
@@ -280,10 +296,6 @@ export function WardenAttendanceStatsProvider({
     setSession(newSession);
   }, []);
 
-  const refetch = useCallback(async () => {
-    await fetchDashboardData(false);
-  }, [fetchDashboardData]);
-
   const value = useMemo(
     () => ({
       stats,
@@ -292,10 +304,10 @@ export function WardenAttendanceStatsProvider({
       loading,
       isDashboardReady,
       error,
-      refetch,
+      refetch: fetchDashboardData,
       updateSession,
     }),
-    [stats, statCards, session, loading, isDashboardReady, error, refetch, updateSession]
+    [stats, statCards, session, loading, isDashboardReady, error, fetchDashboardData, updateSession]
   );
 
   return (

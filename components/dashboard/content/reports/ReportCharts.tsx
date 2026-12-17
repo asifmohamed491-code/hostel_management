@@ -22,7 +22,7 @@ export function BarChart({ data, max, label }: { data: Datum[]; max?: number; la
             {d.label}
           </span>
           <span className="h-3 overflow-hidden rounded-full bg-primary/10">
-            <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (d.value / top) * 100)}%` }} />
+            <span data-bar className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (d.value / top) * 100)}%` }} />
           </span>
           <span className="min-w-[64px] text-right font-semibold tabular-nums text-heading">{d.note ?? d.value}</span>
         </li>
@@ -56,7 +56,7 @@ export function DonutChart({ slices, centre, caption, label }: { slices: Slice[]
               .map((s) => {
                 const length = (s.value / total) * CIRC;
                 const node = (
-                  <circle key={s.label} cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="14" className={s.tone} strokeDasharray={`${length} ${CIRC - length}`} strokeDashoffset={-offset}>
+                  <circle key={s.label} data-donut cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="14" className={s.tone} strokeDasharray={`${length} ${CIRC - length}`} strokeDashoffset={-offset}>
                     <title>{`${s.label}: ${s.value}`}</title>
                   </circle>
                 );
@@ -107,10 +107,10 @@ export function TrendChart({ data, label }: { data: Datum[]; label: string }) {
           </text>
         </g>
       ))}
-      <path d={area} className="fill-primary/15" />
-      <path d={line} fill="none" className="stroke-primary" strokeWidth="2" strokeLinejoin="round" />
+      <path data-fade d={area} className="fill-primary/15" />
+      <path data-draw d={line} fill="none" className="stroke-primary" strokeWidth="2" strokeLinejoin="round" />
       {data.map((d, i) => (
-        <g key={d.label}>
+        <g key={d.label} data-fade>
           <circle cx={x(i)} cy={y(d.value)} r="3.2" className="fill-primary">
             <title>{`${d.label}: ${d.value}`}</title>
           </circle>

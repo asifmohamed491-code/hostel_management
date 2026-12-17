@@ -10,7 +10,7 @@ import { RecentCheckins } from "@/components/dashboard/content/RecentCheckins";
 
 export function ChartsRow() {
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
+    <div data-reveal-group className="grid h-full min-h-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
       <AttendanceRingChart />
       <AttendanceTrendChart />
       <WeeklyBarChart />

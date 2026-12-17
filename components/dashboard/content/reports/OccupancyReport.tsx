@@ -9,6 +9,7 @@ import { BarChart, DonutChart } from "@/components/dashboard/content/reports/Rep
 import { EmptyNote, FIELD, GLASS, Pager, ReportHeader, ReportSkeleton, StatCards } from "@/components/dashboard/content/reports/ReportParts";
 import { LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import { RoomModal as Modal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { fetchAll, useOccupancyReport } from "@/hooks/useReports";
 import { cn } from "@/lib/cn";
 import { formatFloor } from "@/lib/hostel-rooms";
@@ -110,7 +111,7 @@ export function OccupancyReport() {
   const detailBlock = block ? blocks.find((b) => b.name === block) : null;
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <ReportHeader title="Occupancy Report" subtitle="Bed capacity and occupancy across hostel blocks and rooms." at={data.generatedAt} refreshing={!ready} onRefresh={reload} onExport={download} exporting={exporting} disabled={summary.rooms === 0} />
       {error && <LoadError message={error} onRetry={reload} />}
       {exportError && <LoadError message={exportError} onRetry={() => setExportError(null)} />}
@@ -174,7 +175,7 @@ export function OccupancyReport() {
           <EmptyNote>{overall.rooms === 0 ? "No rooms have been created yet." : "No rooms match your filters. Reset the filters to see the full report."}</EmptyNote>
         </DashboardCard>
       ) : (
-        <div aria-live="polite" className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
+        <div data-reveal-group aria-live="polite" className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
           <StatCards stats={stats} />
 
           <DashboardCard title="Block-wise Occupancy" subtitle="Select a block for its floor-wise details" icon={<Building2 className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="px-[15px] py-4 sm:px-[19px]">
@@ -189,7 +190,7 @@ export function OccupancyReport() {
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-rows>
                   {blocks.map((b) => (
                     <tr key={b.name} className="border-t border-slate-200/70">
                       <th scope="row" className="px-3 py-2.5 text-left">
@@ -221,7 +222,7 @@ export function OccupancyReport() {
             </div>
           </DashboardCard>
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div data-reveal-group className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <DashboardCard title="Occupancy by Block" subtitle="Occupancy percentage" className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="px-[15px] py-4">
               <BarChart label="Occupancy percentage by block" max={100} data={blocks.map((b) => ({ label: b.name, value: b.pct, note: fmtPct(b.pct) }))} />
             </DashboardCard>
@@ -251,6 +252,7 @@ export function OccupancyReport() {
           </div>
 
           <DashboardCard title="Room-wise Occupancy" subtitle={`Showing ${data.total} rooms`} icon={<DoorClosed className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col gap-4 px-[15px] py-4 sm:px-[19px]">
+            <WardenSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
             <div className="oasys-scrollbar hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-[12.5px]">
                 <thead>
@@ -262,7 +264,7 @@ export function OccupancyReport() {
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-rows>
                   {rooms.map((r) => (
                     <tr key={r.id} className="border-t border-slate-200/70">
                       <th scope="row" className="px-3 py-2.5 text-left font-semibold text-heading">
@@ -287,7 +289,7 @@ export function OccupancyReport() {
                 </tbody>
               </table>
             </div>
-            <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:hidden">
+            <ul data-rows className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:hidden">
               {rooms.map((r) => (
                 <li key={r.id} className="sa-student-action-btn flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5">
                   <div className="flex items-center justify-between gap-2">
@@ -307,6 +309,7 @@ export function OccupancyReport() {
                 </li>
               ))}
             </ul>
+            </WardenSwap>
             <Pager page={data.page} pages={data.totalPages} onPage={setPage} />
           </DashboardCard>
         </div>
@@ -381,6 +384,6 @@ export function OccupancyReport() {
           </button>
         </Modal>
       )}
-    </div>
+    </WardenReveal>
   );
 }

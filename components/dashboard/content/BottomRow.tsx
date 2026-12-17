@@ -7,7 +7,7 @@ import { QuickActionsPanel } from "@/components/dashboard/content/QuickActionsPa
 
 export function BottomRow() {
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 gap-4 xl:grid-cols-[1.6fr_1fr] xl:gap-6">
+    <div data-reveal-group className="grid h-full min-h-0 grid-cols-1 gap-4 xl:grid-cols-[1.6fr_1fr] xl:gap-6">
       <RecentAttendanceTable />
       <QuickActionsPanel />
     </div>

@@ -19,6 +19,7 @@ import {
   WardenReportToast as Toast,
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { useFoodMenu } from "@/hooks/useFoodMenu";
 import {
   formatDate,
@@ -75,7 +76,7 @@ export function WardenFoodMenu() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Manage daily hostel meals and food schedules." date={date}>
         <button type="button" className={PRIMARY} onClick={() => setDialog({ type: "form", meal: "breakfast" })}>
           <Plus className="h-4 w-4" />
@@ -83,7 +84,7 @@ export function WardenFoodMenu() {
         </button>
       </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {cards.map(({ label, value, caption, Icon }) => (
           <div key={label} className="sa-dashboard-card sa-dashboard-card--stat rounded-[22px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px]">
             <div className="flex items-center justify-between gap-2">
@@ -92,7 +93,7 @@ export function WardenFoodMenu() {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-heading">{value}</p>
+            <p data-count className="mt-2 text-2xl font-bold text-heading">{value}</p>
             <p className="text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -114,6 +115,7 @@ export function WardenFoodMenu() {
         </div>
       </div>
 
+      <WardenSwap id={`${view}:${view === "weekly" ? week[0] : date}`} ready={ready}>
       {!ready ? (
         <MenuSkeleton />
       ) : view === "daily" ? (
@@ -145,6 +147,7 @@ export function WardenFoodMenu() {
           }}
         />
       )}
+      </WardenSwap>
 
       {dialog?.type === "form" && (
         <FoodItemModal
@@ -202,6 +205,6 @@ export function WardenFoodMenu() {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </div>
+    </WardenReveal>
   );
 }
