@@ -12,7 +12,7 @@
 // DashboardLayout (app/dashboard/layout.tsx) and are untouched here.
 "use client";
 
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, BedDouble, GraduationCap, IdCard, RefreshCw } from "lucide-react";
 import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { WelcomeCard } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { StudentSummaryRow } from "@/components/dashboard/content/student/StudentSummaryRow";
@@ -24,7 +24,7 @@ import {
 } from "@/hooks/useStudentDashboard";
 
 function StudentDashboardContent() {
-  const { user, isDashboardReady, error, refetch } = useStudentDashboard();
+  const { user, attendance, isDashboardReady, error, refetch } = useStudentDashboard();
   const safeStudentName = user?.fullName?.trim() || "Student";
   const regNo = user?.registerNumber || "—";
   const dept = user?.department || "—";
@@ -35,7 +35,16 @@ function StudentDashboardContent() {
       ? user.roomNumber
       : `Room ${user.roomNumber}`
     : "Room Not Assigned";
-  const details = `Register No: ${regNo} | Department: ${dept} | Year: ${year} | ${block} | ${room}`;
+  const chips = [
+    { icon: IdCard, label: regNo },
+    { icon: GraduationCap, label: `${dept} · ${year}` },
+    { icon: BedDouble, label: user?.roomNumber ? `${block} · ${room}` : "Room not allotted yet" },
+  ];
+  const highlights = [
+    { label: "Attendance", value: `${attendance.percentage}%`, progress: attendance.percentage },
+    { label: "Days present", value: String(attendance.present), hint: `${attendance.absent} absent` },
+    { label: "My room", value: user?.roomNumber || "—", hint: user?.roomNumber ? block : "Not allotted" },
+  ];
 
   if (error && !isDashboardReady) {
     return (
@@ -71,12 +80,15 @@ function StudentDashboardContent() {
 
   return (
     <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
-      <WelcomeCard
-        greeting="Welcome back,"
-        name={safeStudentName}
-        description="Here's your hostel overview for today."
-        details={details}
-      />
+      <div data-reveal-group>
+        <WelcomeCard
+          name={safeStudentName}
+          role="Student"
+          description="Here's your hostel overview for today — attendance, meals, room and requests."
+          chips={chips}
+          highlights={highlights}
+        />
+      </div>
 
       <StudentSummaryRow />
       <StudentBottomRow />

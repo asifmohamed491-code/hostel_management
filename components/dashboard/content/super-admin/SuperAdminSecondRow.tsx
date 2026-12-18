@@ -50,7 +50,10 @@ function HostelOccupancyCard() {
     totalRooms: 0,
     occupied: 0,
     available: 0,
+    occupiedBeds: 0,
+    totalBeds: 0,
   };
+  const freeBeds = Math.max(0, occ.totalBeds - occ.occupiedBeds);
 
   return (
     <DashboardCard
@@ -60,8 +63,8 @@ function HostelOccupancyCard() {
     >
       <DonutChart
         segments={[
-          { value: occ.occupied, color: "#6E42F5" },
-          { value: occ.available, color: "#E3D8FB" },
+          { value: occ.occupiedBeds, color: "#6E42F5" },
+          { value: freeBeds, color: "#E3D8FB" },
         ]}
         centerValue={`${occ.occupancyPct}%`}
         centerLabel="Occupancy"
@@ -69,15 +72,15 @@ function HostelOccupancyCard() {
       <div data-fade className="mt-4 flex flex-col items-start gap-1.5 text-[12.5px] font-semibold text-heading/70">
         <span className="flex items-center gap-1.5">
           <LegendDot color="#6E42F5" />
-          Total Rooms: {occ.totalRooms}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <LegendDot color="#6E42F5" />
-          Occupied: {occ.occupied}
+          Beds filled: {occ.occupiedBeds} of {occ.totalBeds}
         </span>
         <span className="flex items-center gap-1.5">
           <LegendDot color="#E3D8FB" />
-          Available: {occ.available}
+          Free beds: {freeBeds}
+        </span>
+        <span className="flex items-center gap-1.5 text-heading/50">
+          <LegendDot color="#C4B5FD" />
+          {occ.totalRooms} rooms · {occ.occupied} full
         </span>
       </div>
     </DashboardCard>

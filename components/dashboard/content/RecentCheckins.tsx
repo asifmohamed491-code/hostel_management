@@ -47,14 +47,14 @@ export function RecentCheckins() {
             {checkins.map((item) => (
               <div
                 key={item.id}
-                className="group flex items-center gap-3 rounded-xl p-2 transition-colors duration-200 hover:bg-slate-50/80"
+                className="group flex items-center gap-2.5 rounded-xl p-2 transition-colors duration-200 hover:bg-slate-50/80"
               >
                 {/* Avatar */}
                 <InitialsAvatar initials={item.initials} size={36} />
 
                 {/* Student Details */}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold text-slate-800 transition-colors group-hover:text-primary">
+                  <p className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-slate-800 transition-colors group-hover:text-primary">
                     {item.name}
                   </p>
                   <p className="truncate text-[11px] font-medium text-slate-400">
@@ -63,7 +63,7 @@ export function RecentCheckins() {
                 </div>
 
                 {/* Time Pill */}
-                <span className="shrink-0 rounded-full border border-slate-100 bg-slate-50/80 px-2.5 py-1 text-[11px] font-semibold text-slate-500 shadow-2xs group-hover:border-primary/20 group-hover:bg-primary/5 group-hover:text-primary transition-colors">
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-slate-100 bg-slate-50/80 px-2 py-1 text-[10.5px] font-semibold text-slate-500 shadow-2xs group-hover:border-primary/20 group-hover:bg-primary/5 group-hover:text-primary transition-colors">
                   {item.time}
                 </span>
               </div>

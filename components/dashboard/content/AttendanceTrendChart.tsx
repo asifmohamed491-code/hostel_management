@@ -34,12 +34,17 @@ export function AttendanceTrendChart() {
   const [active, setActive] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
 
-  const points = data.map((d, i) => ({
+  // Days later in the week keep their axis label but are not plotted, so the
+  // line does not dive to 0% for days that have not happened yet.
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const slots = data.map((d, i) => ({
     x: data.length > 1 ? INSET_X + (i / (data.length - 1)) * (100 - INSET_X * 2) : 50,
     y: yOf(d?.value || 0),
     value: d?.value || 0,
     label: d?.label || "",
+    upcoming: !!d?.date && d.date > todayKey,
   }));
+  const points = slots.filter((slot) => !slot.upcoming);
   const line = smoothPath(points);
   const last = points[points.length - 1];
   const area = line && last ? `${line} L ${last.x},${BOTTOM} L ${points[0]!.x},${BOTTOM} Z` : "";
@@ -173,10 +178,10 @@ export function AttendanceTrendChart() {
         {/* X axis, each label under its own dot */}
         <div />
         <div className="relative h-5 select-none text-[10.5px] font-semibold text-slate-400 sm:text-[12px]">
-          {points.map((p, i) => (
+          {slots.map((p, i) => (
             <span
               key={p.label || i}
-              className={`absolute -translate-x-1/2 transition-colors ${active === i ? "font-bold text-primary" : ""}`}
+              className={`absolute -translate-x-1/2 transition-colors ${point?.label === p.label ? "font-bold text-primary" : p.upcoming ? "text-slate-300" : ""}`}
               style={{ left: `${p.x}%` }}
             >
               {p.label}

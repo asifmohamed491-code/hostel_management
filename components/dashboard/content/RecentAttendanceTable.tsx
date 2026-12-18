@@ -51,7 +51,7 @@ export function RecentAttendanceTable() {
               <p className="text-[11px] text-slate-400">Recorded attendance will be listed here</p>
             </div>
           ) : (
-            <div data-rows className="flex flex-col divide-y divide-heading/[0.05] max-h-[148px] overflow-y-auto oasys-scrollbar pr-1.5">
+            <div data-rows className="flex flex-col divide-y divide-heading/[0.05] max-h-[171px] shrink-0 overflow-y-auto oasys-scrollbar pr-1.5">
               {rows.map((row) => (
                 <div
                   key={row.id}

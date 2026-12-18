@@ -416,7 +416,7 @@ export async function GET(request: NextRequest) {
         id: "total-rooms",
         label: "Total Rooms",
         value: String(totalRooms),
-        caption: `${occupiedRooms} occupied`,
+        caption: `${occupiedRooms} full · ${availableRooms} with space`,
         icon: "rooms" as const,
       },
       {
@@ -448,6 +448,8 @@ export async function GET(request: NextRequest) {
         totalRooms,
         occupied: occupiedRooms,
         available: availableRooms,
+        occupiedBeds: Math.min(occupiedStudents, totalRoomCapacity),
+        totalBeds: totalRoomCapacity,
       },
       hostelBlocks: hostelBlockOverview,
       wardenOverview: {

@@ -65,6 +65,18 @@ export const wardenNotificationPreferencesSchema = z
   .object({ studentAttendance: z.boolean(), foodFeedback: z.boolean() })
   .strict();
 
+export const studentNotificationPreferencesSchema = z
+  .object({
+    attendanceSession: z.boolean(),
+    attendanceReceipt: z.boolean(),
+    roomUpdates: z.boolean(),
+    feedbackReplies: z.boolean(),
+  })
+  .strict();
+
+/** Students manage only their phone; name, email and register number belong to the hostel office. */
+export const studentContactSchema = z.object({ phone }).strict();
+
 /** Warden Settings -> Attendance. lateAfter "" switches late marking off. */
 export const attendanceSettingsSchema = z
   .object({

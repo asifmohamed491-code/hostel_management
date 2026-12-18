@@ -80,7 +80,7 @@ function DashboardContent() {
         <ChartsRow />
       </div>
 
-      <div data-reveal-group className="xl:h-[228px] xl:shrink-0 xl:pb-1">
+      <div data-reveal-group className="xl:h-[272px] xl:shrink-0 xl:pb-1">
         <BottomRow />
       </div>
     </DashboardReveal>

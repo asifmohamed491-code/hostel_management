@@ -249,7 +249,7 @@ function StudentQuickActionsCard() {
               <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 group-hover:-translate-x-0.5 group-hover:scale-110 group-hover:bg-primary group-hover:text-white group-hover:shadow-md group-hover:shadow-primary/30">
                 <Icon className="h-3.5 w-3.5 transition-transform duration-300 group-hover:rotate-6" />
               </span>
-              <span className="text-[10.5px] font-medium leading-tight text-slate-700 group-hover:text-slate-900 line-clamp-1">
+              <span className="text-center text-[10.5px] font-semibold leading-tight text-slate-700 group-hover:text-slate-900 line-clamp-2">
                 {action.label}
               </span>
             </button>

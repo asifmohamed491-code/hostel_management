@@ -42,8 +42,12 @@ export interface StudentOverviewData {
 export interface HostelOccupancyData {
   occupancyPct: number;
   totalRooms: number;
+  /** Rooms with every bed taken. */
   occupied: number;
+  /** Rooms with at least one free bed. */
   available: number;
+  occupiedBeds: number;
+  totalBeds: number;
 }
 
 export interface WardenOverviewData {

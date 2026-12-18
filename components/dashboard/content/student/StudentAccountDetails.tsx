@@ -280,7 +280,7 @@ export function StudentAccountDetails() {
           bodyClassName="px-[15px] py-4 sm:px-[19px] sm:py-5 flex-1 flex flex-col justify-start"
         >
           <Link
-            href="/forgot-password"
+            href="/dashboard/student/settings"
             className={
               "group relative flex w-full items-center gap-3 sm:gap-3.5 rounded-2xl " +
               "sa-student-action-btn border border-slate-200/80 bg-white/80 p-3.5 sm:p-4 backdrop-blur-md " +
