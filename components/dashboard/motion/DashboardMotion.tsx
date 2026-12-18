@@ -164,6 +164,15 @@ function playInner(root: Element, delay = 0, onLater?: (rows: HTMLElement[]) => 
     );
   }
 
+  // Reveals left to right; for a chart whose SVG stretches to fit its box.
+  for (const el of all<HTMLElement>(root, "[data-wipe]")) {
+    gsap.fromTo(
+      el,
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 1.1, ease: "power2.inOut", delay, clearProps: "clipPath" }
+    );
+  }
+
   const fades = all(root, "[data-fade]");
   if (fades.length) {
     gsap.fromTo(fades, { opacity: 0 }, { opacity: 1, duration: 0.4, stagger: 0.04, delay: delay + 0.6, clearProps: "opacity" });

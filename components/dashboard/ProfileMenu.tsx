@@ -8,7 +8,7 @@
 //   - "Account Details", routed per-role via ACCOUNT_DETAILS_ROUTE
 //   - "Settings" — visible only, no page/logic yet (out of scope)
 //   - "Logout" — reuses the existing useLogout hook (same one the
-//     Sidebar/MobileBottomNav already call), so there is exactly one
+//     Sidebar already calls), so there is exactly one
 //     logout implementation in the app
 //
 // Positioning: the panel is `absolute right-0` under the trigger, so it

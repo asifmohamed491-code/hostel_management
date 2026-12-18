@@ -33,10 +33,9 @@ export function RecentAttendanceTable() {
     >
       {/* Outer wrapper: only handles horizontal scroll on mobile, strictly prevents vertical scroll */}
       <div className="flex flex-1 flex-col overflow-x-auto overflow-y-hidden">
-        <div className="min-w-[600px] flex flex-1 flex-col overflow-hidden">
+        <div className="min-w-[560px] flex flex-1 flex-col overflow-hidden">
           {/* Header - Fixed & Pinned at the top */}
-          <div className="grid grid-cols-[24px_1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 border-b border-heading/[0.06] pb-2 text-[11.5px] font-semibold uppercase tracking-wide text-heading/35 shrink-0">
-            <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" aria-label="Select all" />
+          <div className="grid grid-cols-[1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 border-b border-heading/[0.06] pb-2 text-[11.5px] font-semibold uppercase tracking-wide text-heading/35 shrink-0">
             <span>Student</span>
             <span>Status</span>
             <span>Date</span>
@@ -56,9 +55,8 @@ export function RecentAttendanceTable() {
               {rows.map((row) => (
                 <div
                   key={row.id}
-                  className="grid grid-cols-[24px_1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 py-2.5 shrink-0"
+                  className="grid grid-cols-[1.6fr_0.9fr_1fr_1fr_28px] items-center gap-3 py-2.5 shrink-0"
                 >
-                  <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" aria-label={`Select ${row.name}`} />
                   <div className="flex min-w-0 items-center gap-2.5">
                     <InitialsAvatar initials={row.initials} size={30} />
                     <div className="min-w-0">
