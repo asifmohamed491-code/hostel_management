@@ -8,11 +8,13 @@
 
 import type { ReactNode } from "react";
 import {
+  AlertTriangle,
   CalendarClock,
   Check,
   Fingerprint,
   MapPin,
   QrCode,
+  ShieldCheck,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -270,17 +272,62 @@ export function ScannerFrame() {
   );
 }
 
-/** Step 4: fingerprint being read. */
-export function VerifyVisual() {
+/** Step 4: fingerprint / passkey verification visual. */
+export function VerifyVisual({
+  status = "verifying",
+}: {
+  status?: "idle" | "verifying" | "verified" | "error";
+}) {
+  if (status === "verified") {
+    return (
+      <div className={VISUAL} aria-hidden>
+        <span className="att-ripple-slow absolute inset-[14%] rounded-full border-2 border-emerald-500/35" />
+        <span className="absolute inset-[14%] rounded-full bg-emerald-500/10" />
+        <span className="att-pop relative flex h-[56%] w-[56%] items-center justify-center rounded-[30%] bg-white shadow-[0_18px_40px_-14px_rgba(16,185,129,0.5)]">
+          <ShieldCheck className="h-[58%] w-[58%] text-emerald-500" strokeWidth={1.8} />
+        </span>
+      </div>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <div className={VISUAL} aria-hidden>
+        <span className="att-ripple-slow absolute inset-[16%] rounded-full border-2 border-amber-500/30" />
+        <span className="absolute inset-[16%] rounded-full bg-amber-500/10" />
+        <span className="att-shake relative flex h-[52%] w-[52%] items-center justify-center rounded-[30%] bg-white shadow-[0_18px_40px_-16px_rgba(245,158,11,0.45)]">
+          <AlertTriangle className="h-[52%] w-[52%] text-amber-500" strokeWidth={1.9} />
+        </span>
+      </div>
+    );
+  }
+
+  const active = status === "verifying";
+
   return (
     <div className={VISUAL} aria-hidden>
-      <span className="att-spin absolute inset-[4%] rounded-full border-[3px] border-transparent border-l-primary/60 border-t-primary" />
-      <span className="att-spin-rev absolute inset-[13%] rounded-full border-2 border-dashed border-primary/20" />
-      <span className="relative flex h-[58%] w-[58%] items-center justify-center overflow-hidden rounded-[30%] bg-white/80 shadow-[0_18px_40px_-14px_rgba(110,66,245,0.55)]">
-        <Fingerprint className="h-[62%] w-[62%] text-primary" strokeWidth={1.6} />
-        <span className="att-scanline absolute inset-0">
-          <span className="absolute inset-x-0 -top-1/3 h-1/3 bg-gradient-to-b from-transparent via-primary/25 to-transparent" />
-        </span>
+      {active ? (
+        <>
+          <span className="att-spin absolute inset-[4%] rounded-full border-[3px] border-transparent border-l-primary/60 border-t-primary" />
+          <span className="att-spin-rev absolute inset-[13%] rounded-full border-2 border-dashed border-primary/25" />
+          <span className="att-ripple absolute inset-[22%] rounded-full border-2 border-primary/35" />
+        </>
+      ) : (
+        <>
+          <span className="att-spin absolute inset-[6%] rounded-full border-2 border-dashed border-primary/25" />
+          <span className="absolute inset-[16%] rounded-full bg-primary/[0.06]" />
+        </>
+      )}
+      <span className="relative flex h-[58%] w-[58%] items-center justify-center overflow-hidden rounded-[30%] bg-white/85 shadow-[0_18px_40px_-14px_rgba(110,66,245,0.55)]">
+        <Fingerprint
+          className={cn("h-[62%] w-[62%] text-primary", !active && "att-breathe")}
+          strokeWidth={1.6}
+        />
+        {active && (
+          <span className="att-scanline absolute inset-0">
+            <span className="absolute inset-x-0 -top-1/3 h-1/3 bg-gradient-to-b from-transparent via-primary/25 to-transparent" />
+          </span>
+        )}
       </span>
     </div>
   );

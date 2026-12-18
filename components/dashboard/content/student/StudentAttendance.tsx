@@ -93,6 +93,7 @@ interface AttendancePasskeyState {
   enforcement: "off" | "enrolled" | "all";
   available: boolean;
   enrollment: "none" | "pending_approval" | "approved";
+  lastOutcome?: "rejected" | "revoked";
   required: boolean;
 }
 
@@ -110,6 +111,7 @@ interface AttendanceResult {
   markedAt?: string;
   status?: string;
   distanceMeters?: number;
+  passkeyVerified?: boolean;
 }
 
 interface Coords {
@@ -585,23 +587,37 @@ function PasskeyVerifyStage({
   onAbortStage: (stage: Stage, data?: AttendanceResult, extra?: GeoExtra) => void;
 }) {
   const [verifying, setVerifying] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [localError, setLocalError] = useState<{ message: string; cancelled?: boolean } | null>(null);
   const [supported] = useState<boolean>(() =>
     typeof window !== "undefined" ? browserSupportsWebAuthn() : true
   );
+  const inFlightRef = useRef(false);
+  const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (handoffTimerRef.current !== null) {
+        clearTimeout(handoffTimerRef.current);
+      }
+    };
+  }, []);
 
   async function handleVerifyPasskey() {
-    if (verifying) return;
+    if (inFlightRef.current || verifying || verified) return;
     if (!browserSupportsWebAuthn()) {
-      setLocalError(
-        "This browser does not support WebAuthn passkeys. Please use your enrolled device's mobile browser."
-      );
+      setLocalError({
+        message:
+          "This browser does not support WebAuthn passkeys. Open OASYS on your approved device browser.",
+      });
       return;
     }
 
+    inFlightRef.current = true;
     setVerifying(true);
     setLocalError(null);
 
+    let completed = false;
     try {
       const optsRes = await fetchPasskeyApi<{
         challengeId: string;
@@ -612,6 +628,10 @@ function PasskeyVerifyStage({
       });
 
       if (!optsRes.ok) {
+        if (optsRes.status === 401 || optsRes.code === "AUTH_EXPIRED" || optsRes.code === "UNAUTHORIZED") {
+          onAbortStage("error", undefined, AUTH_EXPIRED_EXTRA);
+          return;
+        }
         if (optsRes.code === "INVALID_QR") {
           onAbortStage("invalid-qr");
           return;
@@ -629,10 +649,19 @@ function PasskeyVerifyStage({
           return;
         }
         if (optsRes.code === "PASSKEY_NOT_ENROLLED" || optsRes.code === "PASSKEY_PENDING_APPROVAL") {
-          onAbortStage("passkey-not-ready", undefined, { message: optsRes.message });
+          const isRevoked = optsRes.code === "PASSKEY_NOT_ENROLLED" && /revoked/i.test(optsRes.message);
+          onAbortStage("passkey-not-ready", undefined, {
+            title:
+              optsRes.code === "PASSKEY_PENDING_APPROVAL"
+                ? "Passkey Pending Approval"
+                : isRevoked
+                  ? "Passkey Revoked"
+                  : "Approved Passkey Required",
+            message: optsRes.message,
+          });
           return;
         }
-        setLocalError(optsRes.message);
+        setLocalError({ message: optsRes.message });
         return;
       }
 
@@ -642,30 +671,52 @@ function PasskeyVerifyStage({
           optionsJSON: optsRes.data.options,
         });
       } catch (webAuthnErr) {
-        const msg =
-          webAuthnErr instanceof Error && webAuthnErr.name === "NotAllowedError"
-            ? "Passkey verification was cancelled or timed out. Tap Verify Passkey to try again."
-            : describeWebAuthnError(webAuthnErr);
-        setLocalError(msg);
+        const isCancelled = webAuthnErr instanceof Error && webAuthnErr.name === "NotAllowedError";
+        setLocalError({
+          message: describeWebAuthnError(webAuthnErr, "authentication"),
+          cancelled: isCancelled,
+        });
         return;
       }
 
-      onVerified({
+      completed = true;
+      setVerifying(false);
+      setVerified(true);
+      const proof: PasskeyProof = {
         challengeId: optsRes.data.challengeId,
         response: assertionResponse,
-      });
+      };
+      handoffTimerRef.current = setTimeout(() => {
+        onVerified(proof);
+      }, 360);
     } finally {
-      setVerifying(false);
+      if (!completed) {
+        inFlightRef.current = false;
+        setVerifying(false);
+      }
     }
   }
+
+  const visualStatus = verified
+    ? "verified"
+    : verifying
+      ? "verifying"
+      : localError || !supported
+        ? "error"
+        : "idle";
 
   return (
     <StageCard>
       <StageShell
-        visual={<VerifyVisual />}
+        tone={verified ? "success" : localError || !supported ? "warning" : "primary"}
+        visual={<VerifyVisual status={visualStatus} />}
         eyebrow="Step 4 · Passkey"
-        title="Verify with your device passkey"
-        description="Complete biometric or PIN authentication on your registered phone to finalize attendance."
+        title={verified ? "Identity Verified" : "Verify Your Identity"}
+        description={
+          verified
+            ? "Device authentication succeeded. Completing your attendance check…"
+            : "Confirm your identity using your device authentication."
+        }
       >
         {!supported && (
           <p
@@ -675,26 +726,48 @@ function PasskeyVerifyStage({
             WebAuthn passkeys are not supported in this browser. Open OASYS on your approved phone browser.
           </p>
         )}
-        {localError && (
-          <p
+        {verified && (
+          <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+            <InfoChip icon={CheckCircle2} tone="success">
+              Device passkey verified
+            </InfoChip>
+          </div>
+        )}
+        {localError && !verified && (
+          <div
             role="alert"
-            className="w-full max-w-md rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 text-left text-[12.5px] font-semibold text-red-700"
+            className={`flex w-full max-w-md items-start gap-2.5 rounded-2xl border px-4 py-3 text-left text-[12.5px] font-semibold ${
+              localError.cancelled
+                ? "border-amber-200 bg-amber-50/90 text-amber-800"
+                : "border-rose-200 bg-rose-50/90 text-rose-700"
+            }`}
           >
-            {localError}
-          </p>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{localError.message}</span>
+          </div>
         )}
         <button
           type="button"
           onClick={handleVerifyPasskey}
-          disabled={verifying || !supported}
+          disabled={verifying || verified || !supported}
           className="btn btn-primary btn-lg mt-1 w-full sm:w-auto"
         >
-          {verifying ? (
+          {verified ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : verifying ? (
             <Loader2 className="h-4 w-4 animate-spin" />
+          ) : localError ? (
+            <RotateCcw className="h-4 w-4" />
           ) : (
             <Fingerprint className="h-4 w-4" />
           )}
-          {verifying ? "Waiting for device..." : "Verify Passkey & Mark Attendance"}
+          {verified
+            ? "Verified — Submitting…"
+            : verifying
+              ? "Verifying with device…"
+              : localError
+                ? "Retry Passkey Verification"
+                : "Verify with Passkey"}
         </button>
       </StageShell>
     </StageCard>
@@ -781,7 +854,16 @@ function VerifyingStage({
         } else if (data?.code === "PASSKEY_NOT_CONFIGURED") {
           report("passkey-unavailable", undefined, { message: data?.message });
         } else if (data?.code === "PASSKEY_NOT_ENROLLED" || data?.code === "PASSKEY_PENDING_APPROVAL") {
-          report("passkey-not-ready", undefined, { message: data?.message });
+          const isRevoked = data.code === "PASSKEY_NOT_ENROLLED" && /revoked/i.test(String(data?.message ?? ""));
+          report("passkey-not-ready", undefined, {
+            title:
+              data.code === "PASSKEY_PENDING_APPROVAL"
+                ? "Passkey Pending Approval"
+                : isRevoked
+                  ? "Passkey Revoked"
+                  : "Approved Passkey Required",
+            message: data?.message,
+          });
         } else if (data?.code === "PASSKEY_REQUIRED" || data?.code === "PASSKEY_VERIFICATION_FAILED") {
           report("passkey-failed", undefined, { message: data?.message });
         } else {
@@ -818,16 +900,24 @@ function VerifyingStage({
     };
   }, [qrToken]);
 
+  const hasPasskey = Boolean(passkeyProof);
   const steps = [
+    ...(hasPasskey ? [{ label: "Device passkey verified", done: true, active: false }] : []),
     { label: locationText, done: phase === "submitting", active: phase === "locating" },
-    { label: "Validating QR code & hostel geofence", done: false, active: phase === "submitting" },
+    {
+      label: hasPasskey
+        ? "Validating QR code, passkey & hostel geofence"
+        : "Validating QR code & hostel geofence",
+      done: false,
+      active: phase === "submitting",
+    },
     { label: "Recording attendance", done: false, active: false },
   ];
 
   return (
     <StageCard>
       <StageShell
-        visual={<VerifyVisual />}
+        visual={<VerifyVisual status="verifying" />}
         eyebrow="Step 4 · Verify"
         title="Verifying your attendance"
         description="Re-checking your location and submitting your attendance. Please stay where you are…"
@@ -923,6 +1013,11 @@ function SuccessStage({
             </>
           }
         >
+          {record.passkeyVerified && (
+            <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+              <InfoChip icon={Fingerprint} tone="success">Passkey verified</InfoChip>
+            </div>
+          )}
           <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-primary btn-lg mt-1 w-full sm:w-auto">
             <ArrowLeft className="h-4 w-4" />
             Back to Dashboard
@@ -990,6 +1085,9 @@ function AlreadyMarkedStage({ record }: { record?: AttendanceResult }) {
           <InfoChip icon={CalendarDays}>{dateStr}</InfoChip>
           <InfoChip icon={Clock}>{timeStr}</InfoChip>
           <InfoChip icon={CheckCircle2} tone="success">Present</InfoChip>
+          {record?.passkeyVerified && (
+            <InfoChip icon={Fingerprint} tone="success">Passkey verified</InfoChip>
+          )}
         </div>
         <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-primary btn-lg mt-1 w-full sm:w-auto">
           <ArrowLeft className="h-4 w-4" />
@@ -1008,6 +1106,8 @@ function UnavailableStage({
   extra,
   allowedRadius,
   maxAccuracy,
+  canRetryPasskey = false,
+  onRetryPasskey,
   onRetry,
 }: {
   type:
@@ -1027,6 +1127,8 @@ function UnavailableStage({
   extra?: GeoExtra;
   allowedRadius?: number;
   maxAccuracy?: number;
+  canRetryPasskey?: boolean;
+  onRetryPasskey?: () => void;
   onRetry: () => void;
 }) {
   const router = useRouter();
@@ -1168,13 +1270,27 @@ function UnavailableStage({
               Open Passkey Page
             </button>
           )}
+          {type === "passkey-failed" && canRetryPasskey && onRetryPasskey && (
+            <button
+              type="button"
+              onClick={onRetryPasskey}
+              className="btn btn-primary btn-lg w-full sm:w-auto"
+            >
+              <Fingerprint className="h-4 w-4" />
+              Verify Passkey Again
+            </button>
+          )}
           <button
             type="button"
             onClick={onRetry}
-            className={type === "passkey-not-ready" ? "btn btn-glass btn-lg w-full sm:w-auto" : "btn btn-primary btn-lg w-full sm:w-auto"}
+            className={
+              type === "passkey-not-ready" || (type === "passkey-failed" && canRetryPasskey && onRetryPasskey)
+                ? "btn btn-glass btn-lg w-full sm:w-auto"
+                : "btn btn-primary btn-lg w-full sm:w-auto"
+            }
           >
             <RotateCcw className="h-4 w-4" />
-            Try Again
+            {type === "passkey-failed" && canRetryPasskey && onRetryPasskey ? "Start Over" : "Try Again"}
           </button>
           <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-glass btn-lg w-full sm:w-auto">
             <ArrowLeft className="h-4 w-4" />
@@ -1305,10 +1421,18 @@ export function StudentAttendance() {
         // A session exists but is expired/inactive (previously unreachable: it was shown as "no session")
         setStage("session-expired");
       } else if (pk?.enforcement === "all" && pk.enrollment !== "approved") {
+        const isPending = pk.enrollment === "pending_approval";
+        const isRevoked = !isPending && pk.lastOutcome === "revoked";
         setGeoExtra({
-          message:
-            pk.enrollment === "pending_approval"
-              ? "Your passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
+          title: isPending
+            ? "Passkey Pending Approval"
+            : isRevoked
+              ? "Passkey Revoked"
+              : "Approved Passkey Required",
+          message: isPending
+            ? "Your passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
+            : isRevoked
+              ? "Your passkey was revoked. Open the Passkey page and ask your Warden to authorize a replacement."
               : "An approved passkey is required to mark attendance. Open the Passkey page and ask your Warden to authorize registration.",
         });
         setStage("passkey-not-ready");
@@ -1390,6 +1514,12 @@ export function StudentAttendance() {
     []
   );
 
+  const handleRetryPasskey = useCallback(() => {
+    setGeoExtra(undefined);
+    setPasskeyProof(null);
+    setStage("verifying-passkey");
+  }, []);
+
   const handleRetry = useCallback(() => {
     setGeoExtra(undefined);
     setCoords(null);
@@ -1436,6 +1566,12 @@ export function StudentAttendance() {
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             Secure QR
           </span>
+          {passkeyState?.required && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/60 px-3 py-1.5 text-[11.5px] font-semibold text-heading/65">
+              <Fingerprint className="h-3.5 w-3.5 text-primary" />
+              Passkey check
+            </span>
+          )}
         </div>
       </div>
 
@@ -1509,6 +1645,8 @@ export function StudentAttendance() {
             extra={geoExtra}
             allowedRadius={geofence?.radiusMeters}
             maxAccuracy={geofence?.maxAccuracyMeters}
+            canRetryPasskey={Boolean(qrToken)}
+            onRetryPasskey={handleRetryPasskey}
             onRetry={handleRetry}
           />
         )}

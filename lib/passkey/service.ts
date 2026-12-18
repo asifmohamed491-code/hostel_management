@@ -813,10 +813,15 @@ export async function startAttendanceAuthentication(input: {
     .lean();
 
   if (!active) {
+    const lastRevoked = await PasskeyCredential.findOne({ student: input.studentId, status: "revoked" })
+      .select("_id")
+      .lean();
     throw new PasskeyServiceError(
       "PASSKEY_NOT_ENROLLED",
       403,
-      "You do not have an approved passkey yet. Visit the Passkey page and ask your Warden to authorize registration."
+      lastRevoked
+        ? "Your passkey was revoked. Open the Passkey page and ask your Warden to authorize a replacement."
+        : "You do not have an approved passkey yet. Visit the Passkey page and ask your Warden to authorize registration."
     );
   }
   if (active.status !== "approved") {
@@ -918,15 +923,20 @@ export async function verifyAttendanceAssertion(input: {
         "Your passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
       );
     }
+    const lastRevoked = await PasskeyCredential.findOne({ student: input.studentId, status: "revoked" })
+      .select("_id")
+      .lean();
     await recordAudit({
       event: "attendance_rejected",
       ...baseAudit,
-      reason: "no_approved_passkey",
+      reason: lastRevoked ? "credential_revoked" : "no_approved_passkey",
     });
     throw new PasskeyServiceError(
       "PASSKEY_NOT_ENROLLED",
       403,
-      "An approved passkey is required to mark attendance. Visit the Passkey page and ask your Warden to authorize registration."
+      lastRevoked
+        ? "Your passkey was revoked. Open the Passkey page and ask your Warden to authorize a replacement."
+        : "An approved passkey is required to mark attendance. Visit the Passkey page and ask your Warden to authorize registration."
     );
   }
 

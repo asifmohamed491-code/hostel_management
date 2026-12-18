@@ -24,6 +24,7 @@ async function studentPasskeyInfo(studentId: string) {
     enforcement: availability.enforcement,
     available: availability.available,
     enrollment: status.enrollment,
+    ...(status.lastOutcome ? { lastOutcome: status.lastOutcome } : {}),
     required,
   };
 }
@@ -43,6 +44,7 @@ async function findOwnRecord(studentId: string, dates: string[]) {
     markedAt: record.markedAt,
     status: record.status,
     distanceMeters: record.location?.distanceMeters,
+    passkeyVerified: Boolean(record.passkeyVerified),
   };
 }
 

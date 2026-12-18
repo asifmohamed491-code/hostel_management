@@ -20,10 +20,17 @@ import { PasskeyRegistrationAuthorization } from "../../models/PasskeyRegistrati
 import { PasskeyChallenge } from "../../models/PasskeyChallenge";
 import { PasskeyAuditLog } from "../../models/PasskeyAuditLog";
 import { RateLimitBucket } from "../../models/RateLimitBucket";
+import { AttendanceSession } from "../../models/AttendanceSession";
+import { AttendanceRecord } from "../../models/AttendanceRecord";
+import { Notification } from "../../models/Notification";
+import { QrScanEvent } from "../../models/QrScanEvent";
+import { getAttendanceDate } from "../../lib/attendance-date";
 
 import { GET as meGET } from "../../app/api/passkeys/me/route";
 import { GET as availabilityGET } from "../../app/api/passkeys/availability/route";
 import { POST as authenticateOptionsPOST } from "../../app/api/passkeys/authenticate/options/route";
+import { GET as attendanceStatusGET } from "../../app/api/attendance/status/route";
+import { POST as attendanceMarkPOST } from "../../app/api/attendance/mark/route";
 import { POST as registerOptionsPOST } from "../../app/api/passkeys/register/options/route";
 import { POST as registerVerifyPOST } from "../../app/api/passkeys/register/verify/route";
 import { GET as overviewGET } from "../../app/api/passkeys/manage/students/route";
@@ -572,6 +579,154 @@ describe("passkey HTTP API (Stage 2)", { skip: SKIP }, () => {
         (await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", { method: "POST", token: studentToken, body: { qrToken: "invalid-token" } })).status,
         400
       );
+    });
+
+    test("attendance mark + status integrate passkey enforcement (off / enrolled / all), ESP32 events, and notifications", async () => {
+      const savedEnv = {
+        PASSKEY_ENFORCEMENT: process.env.PASSKEY_ENFORCEMENT,
+        HOSTEL_LATITUDE: process.env.HOSTEL_LATITUDE,
+        HOSTEL_LONGITUDE: process.env.HOSTEL_LONGITUDE,
+        HOSTEL_RADIUS_METERS: process.env.HOSTEL_RADIUS_METERS,
+      };
+      process.env.HOSTEL_LATITUDE = "10.7335603";
+      process.env.HOSTEL_LONGITUDE = "78.5735318";
+      process.env.HOSTEL_RADIUS_METERS = "400";
+
+      try {
+        await AttendanceSession.init();
+        await AttendanceRecord.init();
+        await Notification.init();
+        await QrScanEvent.init();
+
+        const today = getAttendanceDate();
+        const qrToken = `qr-test-${Date.now()}`;
+        await AttendanceSession.create({
+          token: qrToken,
+          date: today,
+          active: true,
+          generatedBy: warden._id,
+          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        });
+
+        const enrolled = await makeUser("student");
+        const enrolledToken = tokenFor(enrolled);
+        const unenrolled = await makeUser("student");
+        const unenrolledToken = tokenFor(unenrolled);
+        const phone = newPhone();
+
+        // Enroll and approve phone for enrolled student
+        await call(authorizePOST, "/x", { method: "POST", token: wardenToken, body: { idVerified: true } }, { studentId: enrolled._id.toString() });
+        const regOpts = await call(registerOptionsPOST, "/x", { method: "POST", token: enrolledToken, headers: { "user-agent": ANDROID_UA } });
+        const regVer = await call(registerVerifyPOST, "/x", {
+          method: "POST",
+          token: enrolledToken,
+          body: { challengeId: regOpts.json?.challengeId, response: phone.createRegistration({ challenge: regOpts.json?.options.challenge }) },
+        });
+        await call(approvePOST, "/x", { method: "POST", token: wardenToken }, { credentialId: regVer.json?.credential.id });
+
+        const gpsBody = { latitude: 10.7335603, longitude: 78.5735318, accuracy: 10, qrToken };
+
+        // 1. Enforcement OFF: marks attendance without passkey & emits ESP32 verified + Notification
+        process.env.PASSKEY_ENFORCEMENT = "off";
+        const statusOff = await call(attendanceStatusGET, "/api/attendance/status", { token: enrolledToken });
+        assert.equal(statusOff.status, 200);
+        assert.equal(statusOff.json?.passkey.required, false);
+
+        const markOff = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: unenrolledToken, body: gpsBody });
+        assert.equal(markOff.status, 201);
+        assert.equal(markOff.json?.record.passkeyVerified, false);
+        assert.equal(await Notification.countDocuments({ recipient: unenrolled._id }), 1);
+        assert.equal(await QrScanEvent.countDocuments({ type: "verified" }), 1);
+
+        // 2. Enforcement ENROLLED: enrolled student cannot bypass, failed passkey creates NO record & NO ESP32 verified
+        process.env.PASSKEY_ENFORCEMENT = "enrolled";
+        const statusEnrolled = await call(attendanceStatusGET, "/api/attendance/status", { token: enrolledToken });
+        assert.equal(statusEnrolled.json?.passkey.required, true);
+
+        const missingPasskey = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: enrolledToken, body: gpsBody });
+        assert.equal(missingPasskey.status, 403);
+        assert.equal(missingPasskey.json?.code, "PASSKEY_REQUIRED");
+        assert.equal(await AttendanceRecord.countDocuments({ student: enrolled._id }), 0);
+        assert.equal(await QrScanEvent.countDocuments({ type: "verified" }), 1);
+
+        const authOpts = await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", {
+          method: "POST",
+          token: enrolledToken,
+          body: { qrToken },
+        });
+        assert.equal(authOpts.status, 200);
+
+        const wrongPhone = newPhone();
+        const wrongMark = await call(attendanceMarkPOST, "/api/attendance/mark", {
+          method: "POST",
+          token: enrolledToken,
+          body: {
+            ...gpsBody,
+            passkey: {
+              challengeId: authOpts.json?.challengeId,
+              response: wrongPhone.createAssertion({ challenge: authOpts.json?.options.challenge }),
+            },
+          },
+        });
+        assert.equal(wrongMark.status, 403);
+        assert.equal(wrongMark.json?.code, "PASSKEY_VERIFICATION_FAILED");
+        assert.equal(await AttendanceRecord.countDocuments({ student: enrolled._id }), 0);
+
+        // Fresh challenge + real phone succeeds, creates record, notification & ESP32 verified
+        const authOpts2 = await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", {
+          method: "POST",
+          token: enrolledToken,
+          body: { qrToken },
+        });
+        assert.equal(authOpts2.status, 200);
+        const okMark = await call(attendanceMarkPOST, "/api/attendance/mark", {
+          method: "POST",
+          token: enrolledToken,
+          body: {
+            ...gpsBody,
+            passkey: {
+              challengeId: authOpts2.json?.challengeId,
+              response: phone.createAssertion({ challenge: authOpts2.json?.options.challenge }),
+            },
+          },
+        });
+        assert.equal(okMark.status, 201);
+        assert.equal(okMark.json?.record.passkeyVerified, true);
+        assert.equal(await Notification.countDocuments({ recipient: enrolled._id }), 1);
+        assert.equal(await QrScanEvent.countDocuments({ type: "verified" }), 2);
+
+        // Duplicate blocked
+        const dupMark = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: enrolledToken, body: gpsBody });
+        assert.equal(dupMark.status, 409);
+
+        // 3. Enforcement ALL: revoked student reports lastOutcome='revoked' and is blocked
+        process.env.PASSKEY_ENFORCEMENT = "all";
+        const revStudent = await makeUser("student");
+        const revToken = tokenFor(revStudent);
+        await call(authorizePOST, "/x", { method: "POST", token: wardenToken, body: { idVerified: true } }, { studentId: revStudent._id.toString() });
+        const revOpts = await call(registerOptionsPOST, "/x", { method: "POST", token: revToken });
+        const revPhone = newPhone();
+        const revReg = await call(registerVerifyPOST, "/x", {
+          method: "POST",
+          token: revToken,
+          body: { challengeId: revOpts.json?.challengeId, response: revPhone.createRegistration({ challenge: revOpts.json?.options.challenge }) },
+        });
+        await call(approvePOST, "/x", { method: "POST", token: wardenToken }, { credentialId: revReg.json?.credential.id });
+        await call(revokePOST, "/x", { method: "POST", token: wardenToken, body: { reason: "switched phone" } }, { credentialId: revReg.json?.credential.id });
+
+        const revStatus = await call(attendanceStatusGET, "/api/attendance/status", { token: revToken });
+        assert.equal(revStatus.json?.passkey.required, true);
+        assert.equal(revStatus.json?.passkey.lastOutcome, "revoked");
+
+        const revMark = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: revToken, body: gpsBody });
+        assert.equal(revMark.status, 403);
+        assert.equal(revMark.json?.code, "PASSKEY_NOT_ENROLLED");
+      } finally {
+        for (const [k, v] of Object.entries(savedEnv)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
     });
   });
 });

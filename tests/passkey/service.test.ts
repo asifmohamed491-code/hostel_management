@@ -944,6 +944,50 @@ describe("passkey service (Stage 2)", { skip: SKIP }, () => {
         service.verifyAttendanceAssertion({ studentId: id(unenrolled), attendanceSessionId: sessionId }),
         "PASSKEY_NOT_ENROLLED"
       );
+
+      // pending_approval → startAttendanceAuthentication & verifyAttendanceAssertion report PASSKEY_PENDING_APPROVAL
+      const pendingStudent = await makeUser("student");
+      const pendingPhone = newPhone();
+      await service.authorizeRegistration({
+        studentId: id(pendingStudent),
+        actorId: id(warden),
+        purpose: "initial",
+        idVerified: true,
+      });
+      const pendingOpts = await service.startRegistration({ studentId: id(pendingStudent), ctx: CTX });
+      await service.finishRegistration({
+        studentId: id(pendingStudent),
+        challengeId: pendingOpts.challengeId,
+        response: pendingPhone.createRegistration({ challenge: pendingOpts.options.challenge }),
+        ctx: CTX,
+      });
+      await expectError(
+        service.startAttendanceAuthentication({ studentId: id(pendingStudent), attendanceSessionId: sessionId, ctx: CTX }),
+        "PASSKEY_PENDING_APPROVAL"
+      );
+      await expectError(
+        service.verifyAttendanceAssertion({ studentId: id(pendingStudent), attendanceSessionId: sessionId, ctx: CTX }),
+        "PASSKEY_PENDING_APPROVAL"
+      );
+
+      // revoked → rejected with revoked message & PASSKEY_NOT_ENROLLED under 'all', skipped under 'enrolled'
+      const revokedStudent = await makeUser("student");
+      const { credential: revCred } = await registerAndApprove(revokedStudent, warden);
+      await service.revokeCredential({ credentialId: revCred.id, actorId: id(warden), reason: "lost phone", ctx: CTX });
+      const revokedErr = await service
+        .startAttendanceAuthentication({ studentId: id(revokedStudent), attendanceSessionId: sessionId, ctx: CTX })
+        .catch((e) => e);
+      assert.equal(revokedErr.code, "PASSKEY_NOT_ENROLLED");
+      assert.match(revokedErr.message, /revoked/i);
+      await expectError(
+        service.verifyAttendanceAssertion({ studentId: id(revokedStudent), attendanceSessionId: sessionId, ctx: CTX }),
+        "PASSKEY_NOT_ENROLLED"
+      );
+      process.env.PASSKEY_ENFORCEMENT = "enrolled";
+      assert.deepEqual(
+        await service.verifyAttendanceAssertion({ studentId: id(revokedStudent), attendanceSessionId: sessionId }),
+        { required: false, verified: false }
+      );
       delete process.env.PASSKEY_ENFORCEMENT;
     });
   });

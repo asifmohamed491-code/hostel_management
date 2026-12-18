@@ -343,6 +343,7 @@ export async function POST(request: NextRequest) {
           status: record.status,
           distanceMeters: roundedDistance,
           markingMethod: record.markingMethod,
+          passkeyVerified: Boolean(record.passkeyVerified),
         },
       },
       { status: 201 }

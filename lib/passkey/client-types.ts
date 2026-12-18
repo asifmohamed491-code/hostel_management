@@ -186,24 +186,41 @@ function bodyHeaders(method: string, body: unknown): HeadersInit | undefined {
 }
 
 /** Translates browser WebAuthn DOMException names into plain, safe student instructions. */
-export function describeWebAuthnError(err: unknown): string {
+export function describeWebAuthnError(
+  err: unknown,
+  mode: "registration" | "authentication" = "registration"
+): string {
+  const isAuth = mode === "authentication";
   if (!(err instanceof Error)) {
-    return "Could not complete passkey registration. Please try again.";
+    return isAuth
+      ? "Could not verify your passkey. Please try again."
+      : "Could not complete passkey registration. Please try again.";
   }
   switch (err.name) {
     case "NotAllowedError":
-      return "Passkey registration was cancelled or timed out. No passkey was saved.";
+      return isAuth
+        ? "Passkey verification was cancelled or timed out. Tap Verify with Passkey to try again."
+        : "Passkey registration was cancelled or timed out. No passkey was saved.";
     case "InvalidStateError":
-      return "A passkey for this account already exists on this device.";
+      return isAuth
+        ? "No matching passkey was found on this device for your account."
+        : "A passkey for this account already exists on this device.";
     case "SecurityError":
       return "Passkeys require a secure HTTPS connection matching the hostel portal domain.";
     case "NotSupportedError":
     case "ConstraintError":
       return "This browser or device does not support platform biometric or PIN passkeys.";
     case "AbortError":
-      return "Passkey registration was interrupted. Please try again.";
+      return isAuth
+        ? "Passkey verification was interrupted. Please try again."
+        : "Passkey registration was interrupted. Please try again.";
     default:
-      return err.message || "Could not complete passkey registration. Please try again.";
+      return (
+        err.message ||
+        (isAuth
+          ? "Could not verify your passkey. Please try again."
+          : "Could not complete passkey registration. Please try again.")
+      );
   }
 }
 
