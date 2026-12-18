@@ -340,3 +340,27 @@ export function useWardenAttendanceStats() {
   }
   return context;
 }
+
+export type SessionStatus = "none" | "active" | "expired";
+
+/**
+ * Whether today's QR session can still be scanned. Re-renders by itself at the
+ * moment the session expires, so badges flip to "Expired" without a refetch.
+ */
+export function useSessionStatus(session: AttendanceSessionData | null): SessionStatus {
+  const [now, setNow] = useState(() => Date.now());
+  const expiresAt = session?.expiresAt;
+  useEffect(() => {
+    setNow(Date.now());
+    if (!expiresAt) return;
+    const remaining = new Date(expiresAt).getTime() - Date.now();
+    if (!(remaining > 0)) return;
+    const timer = setTimeout(() => setNow(Date.now()), remaining + 50);
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
+
+  if (!session) return "none";
+  const expired =
+    session.expired || !session.active || (expiresAt ? now >= new Date(expiresAt).getTime() : false);
+  return expired ? "expired" : "active";
+}

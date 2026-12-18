@@ -28,7 +28,6 @@ import {
   DoorOpen,
   LogOut,
   FileBarChart,
-  UserCog,
 } from "lucide-react";
 import type { UserRole } from "@/models/User";
 
@@ -122,9 +121,6 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Maintenance Report", href: "/dashboard/reports/maintenance" },
         ],
       },
-      // Distinct from "Students" above (Users) so the two don't share
-      // an icon now that both come from the same lucide-react set.
-      { label: "User Management", href: "/dashboard/users", icon: UserCog },
       { label: "Settings", href: "/dashboard/settings", icon: SettingsLucide },
     ],
   },

@@ -34,14 +34,31 @@ import {
   Wifi,
   CircleDot,
   AlertTriangle,
-  Fingerprint,
   User,
   RotateCcw,
   Navigation,
   QrCode,
   CameraOff,
+  Camera,
+  LocateFixed,
+  Radar,
+  ScanLine,
 } from "lucide-react";
 import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
+import {
+  AlertVisual,
+  AttendanceStepper,
+  InfoChip,
+  RadarVisual,
+  ScannerFrame,
+  SessionVisual,
+  SignalMeter,
+  StageShell,
+  SuccessVisual,
+  VerifyVisual,
+  ZoneVisual,
+  type Tone,
+} from "./AttendanceFlowUI";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { evaluateGeofence, type GeofenceConfig } from "@/lib/constants/geofence";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
@@ -106,16 +123,17 @@ const GEOFENCE_NOT_CONFIGURED_EXTRA: GeoExtra = {
 function CheckingSessionStage() {
   return (
     <StageCard>
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:flex-row lg:gap-10 lg:px-14 lg:py-16 lg:text-left">
-        <Loader2 className="h-14 w-14 animate-spin text-primary" />
-        <div className="flex flex-col gap-3">
-          <span className="text-[12px] font-bold uppercase tracking-wider text-primary">Mark Attendance</span>
-          <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">Checking attendance status…</h2>
-          <p className="max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
-            Checking whether today&apos;s attendance session is open.
-          </p>
+      <StageShell
+        visual={<SessionVisual />}
+        eyebrow="Step 1 · Session"
+        title="Checking attendance status…"
+        description="Looking for today's attendance session opened by your warden."
+      >
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-heading/50">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          Connecting to the hostel server
         </div>
-      </div>
+      </StageShell>
     </StageCard>
   );
 }
@@ -315,38 +333,18 @@ function CheckingLocationStage({
 
   return (
     <StageCard>
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:px-14 lg:py-16 lg:flex-row lg:gap-10 lg:text-left">
-        {/* Large Location Icon with pulse */}
-        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-primary/10 lg:h-28 lg:w-28">
-          <MapPin className="h-12 w-12 text-primary animate-bounce lg:h-14 lg:w-14" />
-          <span className="absolute inset-0 rounded-3xl border-2 border-primary/30 animate-ping opacity-30" />
+      <StageShell
+        visual={<RadarVisual readings={readingCount} />}
+        eyebrow="Step 2 · Location"
+        title="Checking your location…"
+        description="Allow location access so we can confirm you are inside the hostel premises."
+      >
+        <div aria-live="polite" className="flex items-center gap-2 text-[13px] font-semibold text-heading/60">
+          <Radar className="h-4 w-4 animate-spin text-primary [animation-duration:2.4s]" />
+          {statusText}
         </div>
-
-        {/* Content */}
-        <div className="flex flex-col gap-3">
-          <span className="text-[12px] font-bold uppercase tracking-wider text-primary">
-            Mark Attendance
-          </span>
-          <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">
-            Checking your location…
-          </h2>
-          <p className="max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
-            Please allow location access to verify that you are inside the hostel premises.
-          </p>
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 text-[12px] font-semibold text-heading/40">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              {statusText}
-            </div>
-            {readingCount > 0 && bestAccuracy !== null && (
-              <div className="flex items-center gap-2 text-[11px] font-medium text-heading/30">
-                <CircleDot className="h-3.5 w-3.5 text-primary/40" />
-                {readingCount} {readingCount === 1 ? "reading" : "readings"} · Best accuracy: {bestAccuracy}m
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        <SignalMeter accuracy={bestAccuracy} readings={readingCount} />
+      </StageShell>
     </StageCard>
   );
 }
@@ -365,32 +363,22 @@ function LocationVerifiedStage({
 }) {
   return (
     <StageCard>
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:flex-row lg:gap-10 lg:px-14 lg:py-16 lg:text-left">
-        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-emerald-500/10 lg:h-28 lg:w-28 animate-fade-up">
-          <ShieldCheck className="h-12 w-12 text-emerald-500 lg:h-14 lg:w-14" />
-          <span className="absolute inset-0 rounded-3xl border-2 border-emerald-500/20 animate-pulse" />
+      <StageShell
+        tone="success"
+        visual={<ZoneVisual distanceMeters={distanceMeters} radiusMeters={allowedRadius} />}
+        eyebrow="Location verified"
+        title="You're inside the hostel zone"
+        description="Great! Next, scan the attendance QR shown by your warden."
+      >
+        <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+          <InfoChip icon={LocateFixed} tone="success">{distanceMeters} m from hostel</InfoChip>
+          <InfoChip icon={CircleDot}>Allowed radius {allowedRadius} m</InfoChip>
         </div>
-        <div className="flex flex-1 flex-col gap-4 animate-fade-up">
-          <div>
-            <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">Location Verified</h2>
-            <p className="mt-1.5 text-[14px] font-medium text-heading/55 sm:text-[15px]">You are inside the hostel attendance zone.</p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-            <span className="inline-flex items-center gap-2 rounded-xl border border-heading/5 bg-heading/[0.02] px-4 py-2.5 text-[13px] font-semibold text-heading/70">
-              <Wifi className="h-4 w-4 text-emerald-500" />
-              Distance from Hostel: {distanceMeters} m
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-xl border border-heading/5 bg-heading/[0.02] px-4 py-2.5 text-[13px] font-semibold text-heading/70">
-              <CircleDot className="h-4 w-4 text-primary" />
-              Allowed Radius: {allowedRadius} m
-            </span>
-          </div>
-          <button type="button" onClick={onContinue} className="btn btn-primary btn-lg mt-2 w-fit self-center lg:self-start">
-            Continue
-            <ArrowLeft className="h-4 w-4 rotate-180" />
-          </button>
-        </div>
-      </div>
+        <button type="button" onClick={onContinue} className="btn btn-primary btn-lg mt-1 w-full sm:w-auto">
+          <ScanLine className="h-4 w-4" />
+          Continue to Scan QR
+        </button>
+      </StageShell>
     </StageCard>
   );
 }
@@ -417,6 +405,7 @@ function ScanQrStage({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [resolution, setResolution] = useState<string | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -468,6 +457,7 @@ function ScanQrStage({
         .then(async () => {
           started = true;
           if (disposed) return;
+          setCameraReady(true);
           try {
             const settings = instance.getRunningTrackSettings();
             if (settings.width && settings.height) {
@@ -519,23 +509,46 @@ function ScanQrStage({
 
   return (
     <StageCard>
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:flex-row lg:gap-10 lg:px-14 lg:py-16 lg:text-left">
-        <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-primary/10 lg:h-28 lg:w-28">
-          <QrCode className="h-12 w-12 text-primary lg:h-14 lg:w-14" />
-        </div>
-        <div className="flex flex-1 flex-col gap-4">
-          <div>
-            <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">Scan Warden QR</h2>
-            <p className="mt-1.5 text-[14px] font-medium text-heading/55 sm:text-[15px]">Scan the active attendance QR displayed by your warden.</p>
-          </div>
-          <div className="w-full max-w-[420px]">
-            <div ref={hostRef} className="w-full overflow-hidden rounded-2xl bg-white/40" />
+      <StageShell
+        wideVisual
+        visual={
+          <div className="w-full max-w-[460px]">
+            <div
+              className={`att-camera relative w-full overflow-hidden rounded-[24px] bg-heading/90 shadow-[0_24px_50px_-20px_rgba(46,16,101,0.6)] ring-1 ring-white/40 ${
+                cameraReady ? "" : "min-h-[260px] sm:min-h-[300px]"
+              }`}
+            >
+              <div ref={hostRef} className="w-full [&_video]:!w-full" />
+              {cameraReady ? (
+                <ScannerFrame />
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/80">
+                  <span className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10">
+                    <Camera className="h-7 w-7" />
+                    <span className="att-ripple absolute inset-0 rounded-2xl border-2 border-white/40" />
+                  </span>
+                  <span className="text-[13px] font-semibold">Starting camera…</span>
+                </div>
+              )}
+            </div>
             {resolution && (
-              <p className="mt-2 text-[11px] font-medium text-heading/35">Camera: {resolution}</p>
+              <p className="mt-2 text-center text-[11px] font-medium text-heading/35 lg:text-left">Camera: {resolution}</p>
             )}
           </div>
-        </div>
-      </div>
+        }
+        eyebrow="Step 3 · Scan QR"
+        title="Scan the warden's QR"
+        description="Point your camera at today's attendance QR. It scans by itself once the code is inside the frame."
+      >
+        <ul className="flex flex-col gap-2.5 text-left text-[13px] font-medium text-heading/60">
+          {["Hold your phone steady, about 20–30 cm away", "Fit the whole QR inside the corners", "Avoid glare on the warden's screen"].map((tip, i) => (
+            <li key={tip} className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">{i + 1}</span>
+              {tip}
+            </li>
+          ))}
+        </ul>
+      </StageShell>
     </StageCard>
   );
 }
@@ -654,45 +667,36 @@ function VerifyingStage({
 
   return (
     <StageCard>
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:px-14 lg:py-16 lg:flex-row lg:gap-10 lg:text-left">
-        {/* Icon */}
-        <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl bg-primary/10 lg:h-28 lg:w-28">
-          <Fingerprint className="h-12 w-12 animate-pulse text-primary lg:h-14 lg:w-14" />
-        </div>
-
-        {/* Content */}
-        <div className="flex flex-1 flex-col gap-5">
-          <div>
-            <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">
-              Verify Attendance
-            </h2>
-            <p className="mt-1.5 text-[14px] font-medium text-heading/55 sm:text-[15px]">
-              Re-checking your location and submitting your attendance. Please stay where you are…
-            </p>
-          </div>
-
-          {/* Verification steps */}
-          <div className="flex flex-col gap-3">
-            {steps.map((step, i) => (
-              <div
-                key={i}
-                className="flex items-center gap-3 text-[13px] font-semibold sm:text-[14px]"
-              >
-                {step.done ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-                ) : step.active ? (
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary/60" />
-                ) : (
-                  <CircleDot className="h-5 w-5 shrink-0 text-heading/20" />
-                )}
-                <span className={step.done || step.active ? "text-heading/70" : "text-heading/35"}>
-                  {step.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <StageShell
+        visual={<VerifyVisual />}
+        eyebrow="Step 4 · Verify"
+        title="Verifying your attendance"
+        description="Re-checking your location and submitting your attendance. Please stay where you are…"
+      >
+        <ol aria-live="polite" className="flex w-full max-w-md flex-col gap-2.5">
+          {steps.map((step, i) => (
+            <li
+              key={i}
+              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-[13px] font-semibold transition-all duration-500 sm:text-[14px] ${
+                step.done
+                  ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-700"
+                  : step.active
+                    ? "border-primary/20 bg-white/80 text-heading shadow-[0_8px_24px_-14px_rgba(110,66,245,0.6)]"
+                    : "border-white/60 bg-white/35 text-heading/35"
+              }`}
+            >
+              {step.done ? (
+                <CheckCircle2 className="att-pop h-5 w-5 shrink-0 text-emerald-500" />
+              ) : step.active ? (
+                <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
+              ) : (
+                <CircleDot className="h-5 w-5 shrink-0 text-heading/20" />
+              )}
+              <span className="min-w-0">{step.label}</span>
+            </li>
+          ))}
+        </ol>
+      </StageShell>
     </StageCard>
   );
 }
@@ -746,57 +750,43 @@ function SuccessStage({
   ];
 
   return (
-    <StageCard className="animate-fade-up">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-0">
-        {/* Left: Success message */}
-        <div className="flex flex-col items-center gap-5 px-6 py-8 text-center sm:px-10 lg:items-start lg:justify-center lg:py-12 lg:text-left">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 lg:h-24 lg:w-24">
-            <CheckCircle2 className="h-10 w-10 text-emerald-500 lg:h-12 lg:w-12" />
-          </div>
-
-          <div>
-            <h2 className="text-[22px] font-bold text-heading sm:text-[26px]">
-              Attendance Marked!
-            </h2>
-            <p className="mt-2 text-[15px] font-medium text-heading/60 sm:text-[16px]">
-              {greeting}, {studentName}
-            </p>
-            <p className="mt-1 text-[13px] font-medium text-heading/45 sm:text-[14px]">
-              Your attendance has been recorded successfully.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard/student")}
-            className="btn btn-primary btn-lg mt-2"
-          >
+    <StageCard>
+      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr]">
+        <StageShell
+          stacked
+          tone="success"
+          visual={<SuccessVisual />}
+          eyebrow="All done"
+          title="Attendance Marked!"
+          description={
+            <>
+              {greeting}, <span className="font-bold text-heading">{studentName}</span>. Your attendance has been recorded successfully.
+            </>
+          }
+        >
+          <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-primary btn-lg mt-1 w-full sm:w-auto">
             <ArrowLeft className="h-4 w-4" />
             Back to Dashboard
           </button>
-        </div>
+        </StageShell>
 
-        {/* Right: Details */}
-        <div className="flex flex-col justify-center border-t border-heading/5 px-6 py-6 sm:px-10 lg:border-l lg:border-t-0 lg:py-10">
-          <div className="space-y-0">
-            {details.map((d) => (
+        {/* Receipt */}
+        <div className="border-t border-heading/5 px-5 pb-6 pt-5 sm:px-10 lg:border-l lg:border-t-0 lg:py-12">
+          <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-heading/40">Attendance receipt</p>
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {details.map((d, i) => (
               <div
                 key={d.label}
-                className="flex items-center gap-3 border-b border-heading/5 py-3.5 last:border-0"
+                className={`att-rise flex flex-col gap-1.5 rounded-2xl border p-3 sm:p-3.5 ${
+                  d.accent ? "border-emerald-200 bg-emerald-50/80" : "border-white/70 bg-white/60"
+                }`}
+                style={{ animationDelay: `${0.45 + i * 0.07}s` }}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary/70">
-                  <d.icon className="h-4.5 w-4.5" />
-                </span>
-                <span className="min-w-0 flex-1 text-[12px] font-semibold uppercase tracking-wide text-heading/40">
+                <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-heading/40">
+                  <d.icon className={`h-3.5 w-3.5 ${d.accent ? "text-emerald-500" : "text-primary/70"}`} />
                   {d.label}
                 </span>
-                <span
-                  className={`text-right text-[14px] font-semibold ${
-                    d.accent ? "text-emerald-600" : "text-heading"
-                  }`}
-                >
-                  {d.value}
-                </span>
+                <span className={`break-words text-[14px] font-bold ${d.accent ? "text-emerald-600" : "text-heading"}`}>{d.value}</span>
               </div>
             ))}
           </div>
@@ -829,47 +819,24 @@ function AlreadyMarkedStage({ record }: { record?: AttendanceResult }) {
   });
 
   return (
-    <StageCard className="animate-fade-up">
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:px-14 lg:py-16 lg:flex-row lg:gap-10 lg:text-left">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-amber-500/10 lg:h-24 lg:w-24">
-          <ShieldCheck className="h-10 w-10 text-amber-500 lg:h-12 lg:w-12" />
+    <StageCard>
+      <StageShell
+        tone="warning"
+        visual={<SuccessVisual tone="warning" />}
+        eyebrow="Already done"
+        title="Attendance Already Marked"
+        description="Your attendance has already been recorded for today. Nothing more to do!"
+      >
+        <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+          <InfoChip icon={CalendarDays}>{dateStr}</InfoChip>
+          <InfoChip icon={Clock}>{timeStr}</InfoChip>
+          <InfoChip icon={CheckCircle2} tone="success">Present</InfoChip>
         </div>
-
-        <div className="flex flex-1 flex-col gap-4">
-          <div>
-            <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">
-              Attendance Already Marked
-            </h2>
-            <p className="mt-2 text-[14px] font-medium text-heading/55 sm:text-[15px]">
-              Your attendance has already been recorded for today.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-            <span className="inline-flex items-center gap-2 rounded-xl border border-heading/5 bg-heading/[0.02] px-4 py-2.5 text-[13px] font-semibold text-heading/70">
-              <CalendarDays className="h-4 w-4 text-primary/60" />
-              {dateStr}
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-xl border border-heading/5 bg-heading/[0.02] px-4 py-2.5 text-[13px] font-semibold text-heading/70">
-              <Clock className="h-4 w-4 text-primary/60" />
-              {timeStr}
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/10 bg-emerald-500/5 px-4 py-2.5 text-[13px] font-bold text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-              Present
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard/student")}
-            className="btn btn-primary btn-lg mt-2 w-fit self-center lg:self-start"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Dashboard
-          </button>
-        </div>
-      </div>
+        <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-primary btn-lg mt-1 w-full sm:w-auto">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Dashboard
+        </button>
+      </StageShell>
     </StageCard>
   );
 }
@@ -906,79 +873,68 @@ function UnavailableStage({
     typeof type,
     {
       icon: typeof XCircle;
-      iconColor: string;
-      iconBg: string;
+      tone: Tone;
       title: string;
       desc: string;
     }
   > = {
     "no-session": {
       icon: XCircle,
-      iconColor: "text-red-400",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Attendance Unavailable",
       desc: "No active attendance session is currently available. Please check back when the warden starts attendance.",
     },
     "session-expired": {
       icon: AlertTriangle,
-      iconColor: "text-amber-500",
-      iconBg: "bg-amber-500/10",
+      tone: "warning",
       title: "Attendance QR Expired",
       desc: "This attendance session has ended or expired. Please ask your warden to start a new attendance session, then try again.",
     },
     "out-of-bounds": {
       icon: Navigation,
-      iconColor: "text-red-500",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Outside Hostel Geofence",
       desc: "You must be inside the hostel premises to mark attendance.",
     },
     "poor-accuracy": {
       icon: Wifi,
-      iconColor: "text-amber-500",
-      iconBg: "bg-amber-500/10",
+      tone: "warning",
       title: "Low GPS Accuracy",
       desc: "Your GPS accuracy is insufficient. Please move to an open area or enable high accuracy GPS and try again.",
     },
     "invalid-qr": {
       icon: QrCode,
-      iconColor: "text-red-500",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Invalid Attendance QR",
       desc: "QR is no longer valid. Please scan the current attendance QR.",
     },
     "camera-error": {
       icon: CameraOff,
-      iconColor: "text-red-500",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Camera Unavailable",
       desc: "Camera access is required to scan the attendance QR. Please allow camera permission in your browser settings (and close other apps using the camera), then try again.",
     },
     "permission-denied": {
       icon: MapPin,
-      iconColor: "text-red-500",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Location Permission Denied",
       desc: "Location access is required to verify that you are in the hostel. Please enable location permissions in your browser settings.",
     },
     "position-unavailable": {
       icon: MapPin,
-      iconColor: "text-amber-500",
-      iconBg: "bg-amber-500/10",
+      tone: "warning",
       title: "Location Unavailable",
       desc: "Unable to retrieve your GPS location. Please ensure your device location/GPS is switched on.",
     },
     "location-timeout": {
       icon: Clock,
-      iconColor: "text-amber-500",
-      iconBg: "bg-amber-500/10",
+      tone: "warning",
       title: "Location Check Timed Out",
       desc: "Obtaining GPS coordinates took too long. Please check your signal and try again.",
     },
     error: {
       icon: XCircle,
-      iconColor: "text-red-400",
-      iconBg: "bg-red-500/10",
+      tone: "danger",
       title: "Something Went Wrong",
       desc: "We couldn't process your attendance. Please check your connection and try again.",
     },
@@ -990,75 +946,48 @@ function UnavailableStage({
   const desc = extra?.message ?? c.desc;
 
   return (
-    <StageCard className="animate-fade-up">
-      <div className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10 sm:py-12 lg:px-14 lg:py-16 lg:flex-row lg:gap-10 lg:text-left">
-        <div className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-full ${c.iconBg} lg:h-24 lg:w-24`}>
-          <Icon className={`h-10 w-10 ${c.iconColor} lg:h-12 lg:w-12`} />
-        </div>
-
-        <div className="flex flex-1 flex-col gap-4">
-          <div>
-            <h2 className="text-[20px] font-bold text-heading sm:text-[24px]">
-              {title}
-            </h2>
-            <p className="mt-2 max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
-              {desc}
-            </p>
+    <StageCard>
+      <StageShell
+        tone={c.tone}
+        visual={<AlertVisual icon={Icon} tone={c.tone} />}
+        eyebrow={c.tone === "danger" ? "Couldn't continue" : "Needs attention"}
+        title={title}
+        description={
+          <>
+            {desc}
             {type === "poor-accuracy" && (extra?.accuracy ?? 0) >= 1000 && (
-              <p className="mt-2 max-w-lg text-[14px] font-medium leading-relaxed text-heading/55 sm:text-[15px]">
+              <span className="mt-2 block">
                 Your device could not determine a precise location. For accurate attendance verification, please use a mobile device with location services enabled.
-              </p>
+              </span>
             )}
+          </>
+        }
+      >
+        {type === "out-of-bounds" && extra?.distanceMeters !== undefined && (
+          <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+            <InfoChip icon={Navigation} tone="danger">Your distance {extra.distanceMeters} m</InfoChip>
+            <InfoChip icon={CircleDot}>Allowed radius {extra.allowedRadius ?? allowedRadius ?? 0} m</InfoChip>
           </div>
+        )}
 
-          {/* Out of bounds details */}
-          {type === "out-of-bounds" && extra?.distanceMeters !== undefined && (
-            <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-2 text-[13px] font-semibold text-red-600">
-                <Navigation className="h-4 w-4 text-red-500" />
-                Your Distance: {extra.distanceMeters} m
-              </span>
-              <span className="inline-flex items-center gap-2 rounded-xl border border-heading/10 bg-heading/[0.02] px-4 py-2 text-[13px] font-semibold text-heading/70">
-                <CircleDot className="h-4 w-4 text-primary" />
-                Allowed Radius: {extra.allowedRadius ?? allowedRadius ?? 0} m
-              </span>
-            </div>
-          )}
-
-          {/* Poor accuracy details */}
-          {type === "poor-accuracy" && extra?.accuracy !== undefined && (
-            <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-              <span className="inline-flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-2 text-[13px] font-semibold text-amber-700">
-                <Wifi className="h-4 w-4 text-amber-500" />
-                Current Accuracy: ±{extra.accuracy} m
-              </span>
-              <span className="inline-flex items-center gap-2 rounded-xl border border-heading/10 bg-heading/[0.02] px-4 py-2 text-[13px] font-semibold text-heading/70">
-                <CircleDot className="h-4 w-4 text-primary" />
-                Required Accuracy: ≤ {extra.maxAccuracy ?? maxAccuracy ?? 200} m
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-            <button
-              type="button"
-              onClick={onRetry}
-              className="btn btn-primary btn-lg"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Try Again
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push("/dashboard/student")}
-              className="inline-flex items-center gap-2 rounded-2xl border border-heading/10 bg-white/50 px-7 py-3.5 text-[14px] font-semibold text-heading/70 transition-all duration-200 hover:bg-white/80 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:text-[15px] cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Dashboard
-            </button>
+        {type === "poor-accuracy" && extra?.accuracy !== undefined && (
+          <div className="flex flex-wrap justify-center gap-2.5 lg:justify-start">
+            <InfoChip icon={Wifi} tone="warning">Current accuracy ±{extra.accuracy} m</InfoChip>
+            <InfoChip icon={CircleDot}>Required ≤ {extra.maxAccuracy ?? maxAccuracy ?? 200} m</InfoChip>
           </div>
+        )}
+
+        <div className="mt-1 flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
+          <button type="button" onClick={onRetry} className="btn btn-primary btn-lg w-full sm:w-auto">
+            <RotateCcw className="h-4 w-4" />
+            Try Again
+          </button>
+          <button type="button" onClick={() => router.push("/dashboard/student")} className="btn btn-glass btn-lg w-full sm:w-auto">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Dashboard
+          </button>
         </div>
-      </div>
+      </StageShell>
     </StageCard>
   );
 }
@@ -1076,13 +1005,50 @@ function StageCard({
   return (
     <section
       className={
-        "sa-dashboard-card w-full rounded-[20px] border border-white/10 bg-white/[0.79] backdrop-blur-[30px] " +
+        "sa-dashboard-card w-full overflow-hidden rounded-[24px] border border-white/70 bg-white/[0.79] backdrop-blur-[30px] " +
         className
       }
     >
       {children}
     </section>
   );
+}
+
+/* ═══════════════════════════════════════════════════════════════════ */
+/* STEP TRACKER POSITION                                             */
+/* ═══════════════════════════════════════════════════════════════════ */
+// Steps: 0 Session · 1 Location · 2 Scan QR · 3 Verify · 4 all done.
+const PROGRESS_STEP: Partial<Record<Stage, number>> = {
+  "checking-session": 0,
+  "checking-location": 1,
+  "location-verified": 2,
+  "scanning-qr": 2,
+  verifying: 3,
+  success: 4,
+  "already-marked": 4,
+};
+
+/** Which step a problem stopped, given the last step that was running. */
+function failedStep(stage: Stage, lastStep: number): number {
+  // The verify step re-checks GPS and the server re-checks the session and QR,
+  // so any of those problems can also come from step 3.
+  if (lastStep === 3) return 3;
+  switch (stage) {
+    case "no-session":
+    case "session-expired":
+      return 0;
+    case "camera-error":
+    case "invalid-qr":
+      return 2;
+    case "out-of-bounds":
+    case "poor-accuracy":
+    case "permission-denied":
+    case "position-unavailable":
+    case "location-timeout":
+      return 1;
+    default:
+      return lastStep;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════ */
@@ -1205,27 +1171,46 @@ export function StudentAttendance() {
     void checkSession();
   }, [checkSession]);
 
+  // Step tracker: problems keep pointing at the step that was running.
+  const [lastStep, setLastStep] = useState(0);
+  const progressStep = PROGRESS_STEP[stage];
+  if (progressStep !== undefined && progressStep !== lastStep) setLastStep(progressStep);
+  const stepFailed = progressStep === undefined;
+  const currentStep = progressStep ?? failedStep(stage, lastStep);
+
   return (
     <DashboardReveal ready={stage !== "checking-session"} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
-      {/* Back nav */}
-      <button
-        type="button"
-        onClick={() => router.push("/dashboard/student")}
-        className="group flex w-fit items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold text-heading/70 transition-all duration-200 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 cursor-pointer"
-      >
-        <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
-        Back to Dashboard
-      </button>
-
-      {/* Page title */}
-      <div className="px-1">
-        <h1 className="text-[22px] font-bold text-heading sm:text-[26px]">
-          Mark Attendance
-        </h1>
-        <p className="mt-1 text-[13px] font-medium text-heading/50 sm:text-[14px]">
-          Verify your GPS location and mark today&apos;s attendance.
-        </p>
+      {/* Page header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-center gap-3 px-1 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard/student")}
+            aria-label="Back to Dashboard"
+            className="btn btn-glass btn-icon shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div>
+            <h1 className="text-[22px] font-bold leading-tight text-heading sm:text-[28px]">Mark Attendance</h1>
+            <p className="mt-0.5 text-[13px] font-medium text-heading/50 sm:text-[14px]">
+              Verify your location, scan the QR, done in seconds.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 px-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/60 px-3 py-1.5 text-[11.5px] font-semibold text-heading/65">
+            <MapPin className="h-3.5 w-3.5 text-primary" />
+            GPS geofence
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/60 px-3 py-1.5 text-[11.5px] font-semibold text-heading/65">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            Secure QR
+          </span>
+        </div>
       </div>
+
+      <AttendanceStepper current={currentStep} failed={stepFailed} />
 
       {/* Stage content — fills available width */}
       <DashboardSwap id={stage} className="pb-4">
@@ -1304,6 +1289,13 @@ interface HistoryRecord {
   roomNumber?: string;
 }
 
+function statusTone(status: string) {
+  const s = status.toLowerCase();
+  if (s === "present") return { pill: "bg-emerald-500/10 text-emerald-600", icon: "bg-emerald-500/10 text-emerald-500" };
+  if (s === "late") return { pill: "bg-amber-500/10 text-amber-600", icon: "bg-amber-500/10 text-amber-500" };
+  return { pill: "bg-rose-500/10 text-rose-500", icon: "bg-rose-500/10 text-rose-500" };
+}
+
 function StudentAttendanceHistory() {
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1338,8 +1330,27 @@ function StudentAttendanceHistory() {
         Your Attendance History
       </h3>
 
-      <StageCard className="p-4 sm:p-6 overflow-hidden">
-        <div className="overflow-x-auto">
+      <StageCard className="p-3 sm:p-6">
+        {/* Phones: one card per day */}
+        <ul className="flex flex-col gap-2 sm:hidden">
+          {history.map((rec) => (
+            <li key={rec.id} className="flex items-center gap-3 rounded-2xl border border-white/70 bg-white/60 p-3">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${statusTone(rec.status).icon}`}>
+                <CheckCircle2 className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-bold text-heading">{rec.formattedDate || rec.date}</p>
+                <p className="text-[12px] font-medium text-heading/50">
+                  {rec.time}
+                  {rec.distanceMeters !== undefined && <> · {rec.distanceMeters} m</>}
+                </p>
+              </div>
+              <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase ${statusTone(rec.status).pill}`}>{rec.status}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[500px] border-collapse text-left">
             <thead>
               <tr className="border-b border-heading/10 pb-2.5 text-[11px] font-bold uppercase tracking-wider text-heading/40">
@@ -1360,15 +1371,7 @@ function StudentAttendanceHistory() {
                     {rec.time}
                   </td>
                   <td className="py-3 px-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                        rec.status.toLowerCase() === "present"
-                          ? "bg-emerald-500/10 text-emerald-600"
-                          : rec.status.toLowerCase() === "late"
-                          ? "bg-amber-500/10 text-amber-600"
-                          : "bg-rose-500/10 text-rose-500"
-                      }`}
-                    >
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${statusTone(rec.status).pill}`}>
                       <CheckCircle2 className="h-3 w-3" />
                       {rec.status}
                     </span>

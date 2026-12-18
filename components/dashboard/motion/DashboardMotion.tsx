@@ -27,7 +27,7 @@
 // IntersectionObserver is used rather than scroll handlers, to keep scrolling smooth.
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/cn";
 import { getDashboardScrollContainer, gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-plugins";
 
@@ -37,7 +37,10 @@ const MAX_ROWS = 12;
 // CSS transitions on the same properties would fight GSAP on every frame, so they
 // are off during a tween and restored with everything else when it ends.
 const DURING = { transition: "none", willChange: "transform, opacity" };
-const CLEAR = "opacity,transform,transition,willChange";
+const CLEAR = "opacity,transform,transformOrigin,transition,willChange";
+
+/** Where a section starts before it rises into place. */
+const SECTION_FROM = { opacity: 0, y: 34, scale: 0.965, transformOrigin: "50% 100%" };
 
 const all = <T extends Element>(root: Element, selector: string) => Array.from(root.querySelectorAll<T>(selector));
 
@@ -80,8 +83,8 @@ function playRows(rows: HTMLElement[], delay: number) {
   gsap.set(rows, DURING);
   gsap.fromTo(
     rows,
-    { opacity: 0, y: 12 },
-    { opacity: 1, y: 0, duration: 0.4, ease: "power2.out", stagger: 0.04, delay, overwrite: true, clearProps: CLEAR }
+    { opacity: 0, y: 16, scale: 0.985 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "power3.out", stagger: 0.045, delay, overwrite: true, clearProps: CLEAR }
   );
 }
 
@@ -185,6 +188,37 @@ function collectSections(root: Element): HTMLElement[] {
   );
 }
 
+/**
+ * Lets the glow on .sa-dashboard-card follow the mouse (globals.css). One
+ * listener per page, writing two CSS variables at most once a frame.
+ */
+function useCardSpotlight(ref: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const root = ref.current;
+    if (!root || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let frame = 0;
+    let last: PointerEvent | null = null;
+    const paint = () => {
+      frame = 0;
+      const card = (last?.target as Element | null)?.closest<HTMLElement>(".sa-dashboard-card");
+      if (!card || !last) return;
+      const box = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${last.clientX - box.left}px`);
+      card.style.setProperty("--my", `${last.clientY - box.top}px`);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      last = e;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    root.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      root.removeEventListener("pointermove", onMove);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ref]);
+}
+
 export function DashboardReveal({
   ready = true,
   className,
@@ -215,7 +249,7 @@ export function DashboardReveal({
         sections.filter((s) => shownWhileLoading.current.has(s) && s.getBoundingClientRect().top < fold)
       );
       const hidden = sections.filter((s) => !settled.has(s));
-      if (hidden.length) gsap.set(hidden, { opacity: 0, y: 22, ...DURING });
+      if (hidden.length) gsap.set(hidden, { ...SECTION_FROM, ...DURING });
 
       const laterRows = (rows: HTMLElement[]) => {
         if (!rows.length) return;
@@ -235,8 +269,9 @@ export function DashboardReveal({
             gsap.to(section, {
               opacity: 1,
               y: 0,
-              duration: 0.55,
-              ease: "power3.out",
+              scale: 1,
+              duration: 0.85,
+              ease: "expo.out",
               delay,
               clearProps: CLEAR,
             });
@@ -254,6 +289,8 @@ export function DashboardReveal({
     },
     { scope: ref, dependencies: [ready] }
   );
+
+  useCardSpotlight(ref);
 
   return (
     <div ref={ref} className={cn("dash-motion", className)}>
