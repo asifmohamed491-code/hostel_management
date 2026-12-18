@@ -43,7 +43,9 @@ import {
   LocateFixed,
   Radar,
   ScanLine,
+  Fingerprint,
 } from "lucide-react";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import {
   AlertVisual,
@@ -61,6 +63,7 @@ import {
 } from "./AttendanceFlowUI";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { evaluateGeofence, type GeofenceConfig } from "@/lib/constants/geofence";
+import { describeWebAuthnError, fetchPasskeyApi } from "@/lib/passkey/client-types";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 
 type Stage =
@@ -68,6 +71,7 @@ type Stage =
   | "checking-location"
   | "location-verified"
   | "scanning-qr"
+  | "verifying-passkey"
   | "verifying"
   | "success"
   | "already-marked"
@@ -80,7 +84,22 @@ type Stage =
   | "permission-denied"
   | "position-unavailable"
   | "location-timeout"
+  | "passkey-not-ready"
+  | "passkey-unavailable"
+  | "passkey-failed"
   | "error";
+
+interface AttendancePasskeyState {
+  enforcement: "off" | "enrolled" | "all";
+  available: boolean;
+  enrollment: "none" | "pending_approval" | "approved";
+  required: boolean;
+}
+
+interface PasskeyProof {
+  challengeId: string;
+  response: unknown;
+}
 
 /* ── Attendance record from backend ───────────────────────────────── */
 interface AttendanceResult {
@@ -554,14 +573,145 @@ function ScanQrStage({
 }
 
 /* ═══════════════════════════════════════════════════════════════════ */
+/* STEP 4B: PASSKEY VERIFICATION (when enforcement requires it)        */
+/* ═══════════════════════════════════════════════════════════════════ */
+function PasskeyVerifyStage({
+  qrToken,
+  onVerified,
+  onAbortStage,
+}: {
+  qrToken: string;
+  onVerified: (proof: PasskeyProof) => void;
+  onAbortStage: (stage: Stage, data?: AttendanceResult, extra?: GeoExtra) => void;
+}) {
+  const [verifying, setVerifying] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [supported] = useState<boolean>(() =>
+    typeof window !== "undefined" ? browserSupportsWebAuthn() : true
+  );
+
+  async function handleVerifyPasskey() {
+    if (verifying) return;
+    if (!browserSupportsWebAuthn()) {
+      setLocalError(
+        "This browser does not support WebAuthn passkeys. Please use your enrolled device's mobile browser."
+      );
+      return;
+    }
+
+    setVerifying(true);
+    setLocalError(null);
+
+    try {
+      const optsRes = await fetchPasskeyApi<{
+        challengeId: string;
+        options: Parameters<typeof startAuthentication>[0]["optionsJSON"];
+      }>("/api/passkeys/authenticate/options", {
+        method: "POST",
+        body: { qrToken },
+      });
+
+      if (!optsRes.ok) {
+        if (optsRes.code === "INVALID_QR") {
+          onAbortStage("invalid-qr");
+          return;
+        }
+        if (optsRes.code === "SESSION_EXPIRED") {
+          onAbortStage("session-expired");
+          return;
+        }
+        if (optsRes.code === "ALREADY_MARKED") {
+          onAbortStage("already-marked");
+          return;
+        }
+        if (optsRes.code === "PASSKEY_NOT_CONFIGURED") {
+          onAbortStage("passkey-unavailable", undefined, { message: optsRes.message });
+          return;
+        }
+        if (optsRes.code === "PASSKEY_NOT_ENROLLED" || optsRes.code === "PASSKEY_PENDING_APPROVAL") {
+          onAbortStage("passkey-not-ready", undefined, { message: optsRes.message });
+          return;
+        }
+        setLocalError(optsRes.message);
+        return;
+      }
+
+      let assertionResponse: Awaited<ReturnType<typeof startAuthentication>>;
+      try {
+        assertionResponse = await startAuthentication({
+          optionsJSON: optsRes.data.options,
+        });
+      } catch (webAuthnErr) {
+        const msg =
+          webAuthnErr instanceof Error && webAuthnErr.name === "NotAllowedError"
+            ? "Passkey verification was cancelled or timed out. Tap Verify Passkey to try again."
+            : describeWebAuthnError(webAuthnErr);
+        setLocalError(msg);
+        return;
+      }
+
+      onVerified({
+        challengeId: optsRes.data.challengeId,
+        response: assertionResponse,
+      });
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  return (
+    <StageCard>
+      <StageShell
+        visual={<VerifyVisual />}
+        eyebrow="Step 4 · Passkey"
+        title="Verify with your device passkey"
+        description="Complete biometric or PIN authentication on your registered phone to finalize attendance."
+      >
+        {!supported && (
+          <p
+            role="alert"
+            className="w-full max-w-md rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-left text-[12.5px] font-semibold text-amber-800"
+          >
+            WebAuthn passkeys are not supported in this browser. Open OASYS on your approved phone browser.
+          </p>
+        )}
+        {localError && (
+          <p
+            role="alert"
+            className="w-full max-w-md rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3 text-left text-[12.5px] font-semibold text-red-700"
+          >
+            {localError}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={handleVerifyPasskey}
+          disabled={verifying || !supported}
+          className="btn btn-primary btn-lg mt-1 w-full sm:w-auto"
+        >
+          {verifying ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Fingerprint className="h-4 w-4" />
+          )}
+          {verifying ? "Waiting for device..." : "Verify Passkey & Mark Attendance"}
+        </button>
+      </StageShell>
+    </StageCard>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════ */
 /* STEP 5: VERIFYING ATTENDANCE (backend call with GPS and QR payload) */
 /* ═══════════════════════════════════════════════════════════════════ */
 function VerifyingStage({
   qrToken,
+  passkeyProof,
   geofence,
   onResult,
 }: {
   qrToken: string;
+  passkeyProof?: PasskeyProof | null;
   geofence: GeofenceConfig | null;
   onResult: (stage: Stage, data?: AttendanceResult, extra?: GeoExtra) => void;
 }) {
@@ -572,11 +722,13 @@ function VerifyingStage({
   const [locationText, setLocationText] = useState("Re-checking your current location…");
 
   const geofenceRef = useRef(geofence);
+  const passkeyProofRef = useRef(passkeyProof);
   const onResultRef = useRef(onResult);
   useEffect(() => {
     geofenceRef.current = geofence;
+    passkeyProofRef.current = passkeyProof;
     onResultRef.current = onResult;
-  }, [geofence, onResult]);
+  }, [geofence, passkeyProof, onResult]);
 
   useEffect(() => {
     let cancelled = false;
@@ -595,6 +747,7 @@ function VerifyingStage({
             longitude: coords.longitude,
             accuracy: coords.accuracy,
             qrToken,
+            ...(passkeyProofRef.current ? { passkey: passkeyProofRef.current } : {}),
           }),
         });
         const data = await res.json().catch(() => null);
@@ -625,6 +778,12 @@ function VerifyingStage({
           report("session-expired");
         } else if (data?.code === "GEOFENCE_NOT_CONFIGURED") {
           report("error", undefined, GEOFENCE_NOT_CONFIGURED_EXTRA);
+        } else if (data?.code === "PASSKEY_NOT_CONFIGURED") {
+          report("passkey-unavailable", undefined, { message: data?.message });
+        } else if (data?.code === "PASSKEY_NOT_ENROLLED" || data?.code === "PASSKEY_PENDING_APPROVAL") {
+          report("passkey-not-ready", undefined, { message: data?.message });
+        } else if (data?.code === "PASSKEY_REQUIRED" || data?.code === "PASSKEY_VERIFICATION_FAILED") {
+          report("passkey-failed", undefined, { message: data?.message });
         } else {
           report("error");
         }
@@ -861,6 +1020,9 @@ function UnavailableStage({
     | "permission-denied"
     | "position-unavailable"
     | "location-timeout"
+    | "passkey-not-ready"
+    | "passkey-unavailable"
+    | "passkey-failed"
     | "error";
   extra?: GeoExtra;
   allowedRadius?: number;
@@ -932,6 +1094,24 @@ function UnavailableStage({
       title: "Location Check Timed Out",
       desc: "Obtaining GPS coordinates took too long. Please check your signal and try again.",
     },
+    "passkey-not-ready": {
+      icon: Fingerprint,
+      tone: "warning",
+      title: "Approved Passkey Required",
+      desc: "An approved device passkey is required to mark attendance. Open the Passkey page or visit your Warden.",
+    },
+    "passkey-unavailable": {
+      icon: AlertTriangle,
+      tone: "warning",
+      title: "Passkeys Unavailable",
+      desc: "Passkeys are not available right now. Please contact the Warden.",
+    },
+    "passkey-failed": {
+      icon: Fingerprint,
+      tone: "danger",
+      title: "Passkey Verification Failed",
+      desc: "Your device passkey could not be verified. Please try again using your registered phone.",
+    },
     error: {
       icon: XCircle,
       tone: "danger",
@@ -978,7 +1158,21 @@ function UnavailableStage({
         )}
 
         <div className="mt-1 flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
-          <button type="button" onClick={onRetry} className="btn btn-primary btn-lg w-full sm:w-auto">
+          {type === "passkey-not-ready" && (
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard/student/passkey")}
+              className="btn btn-primary btn-lg w-full sm:w-auto"
+            >
+              <Fingerprint className="h-4 w-4" />
+              Open Passkey Page
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onRetry}
+            className={type === "passkey-not-ready" ? "btn btn-glass btn-lg w-full sm:w-auto" : "btn btn-primary btn-lg w-full sm:w-auto"}
+          >
             <RotateCcw className="h-4 w-4" />
             Try Again
           </button>
@@ -1023,6 +1217,7 @@ const PROGRESS_STEP: Partial<Record<Stage, number>> = {
   "checking-location": 1,
   "location-verified": 2,
   "scanning-qr": 2,
+  "verifying-passkey": 3,
   verifying: 3,
   success: 4,
   "already-marked": 4,
@@ -1040,6 +1235,10 @@ function failedStep(stage: Stage, lastStep: number): number {
     case "camera-error":
     case "invalid-qr":
       return 2;
+    case "passkey-not-ready":
+    case "passkey-unavailable":
+    case "passkey-failed":
+      return lastStep === 0 ? 0 : 3;
     case "out-of-bounds":
     case "poor-accuracy":
     case "permission-denied":
@@ -1065,6 +1264,8 @@ export function StudentAttendance() {
   const [geoExtra, setGeoExtra] = useState<GeoExtra | undefined>(undefined);
   const [record, setRecord] = useState<AttendanceResult>({});
   const [geofence, setGeofence] = useState<GeofenceConfig | null>(null);
+  const [passkeyState, setPasskeyState] = useState<AttendancePasskeyState | null>(null);
+  const [passkeyProof, setPasskeyProof] = useState<PasskeyProof | null>(null);
 
   const studentName = user?.fullName?.trim() || "Student";
 
@@ -1091,6 +1292,9 @@ export function StudentAttendance() {
       if (data.geofence) {
         setGeofence(data.geofence);
       }
+      const pk = (data.passkey ?? null) as AttendancePasskeyState | null;
+      setPasskeyState(pk);
+
       if (data.studentRecord) {
         setRecord(data.studentRecord);
         setStage("already-marked");
@@ -1100,6 +1304,17 @@ export function StudentAttendance() {
       } else if (!data.hasActiveSession || !data.session.active || data.session.expired) {
         // A session exists but is expired/inactive (previously unreachable: it was shown as "no session")
         setStage("session-expired");
+      } else if (pk?.enforcement === "all" && pk.enrollment !== "approved") {
+        setGeoExtra({
+          message:
+            pk.enrollment === "pending_approval"
+              ? "Your passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
+              : "An approved passkey is required to mark attendance. Open the Passkey page and ask your Warden to authorize registration.",
+        });
+        setStage("passkey-not-ready");
+      } else if (pk?.required && !pk.available) {
+        setGeoExtra({ message: "Passkeys are not available right now. Please contact the Warden." });
+        setStage("passkey-unavailable");
       } else {
         setStage("checking-location");
       }
@@ -1143,8 +1358,21 @@ export function StudentAttendance() {
     setStage("scanning-qr");
   }, [coords, geofence]);
 
-  const handleQrScanned = useCallback((token: string) => {
-    setQrToken(token);
+  const handleQrScanned = useCallback(
+    (token: string) => {
+      setQrToken(token);
+      setPasskeyProof(null);
+      if (passkeyState?.required) {
+        setStage("verifying-passkey");
+      } else {
+        setStage("verifying");
+      }
+    },
+    [passkeyState?.required]
+  );
+
+  const handlePasskeyVerified = useCallback((proof: PasskeyProof) => {
+    setPasskeyProof(proof);
     setStage("verifying");
   }, []);
 
@@ -1166,6 +1394,7 @@ export function StudentAttendance() {
     setGeoExtra(undefined);
     setCoords(null);
     setQrToken("");
+    setPasskeyProof(null);
     setDistanceMeters(0);
     setStage("checking-session");
     void checkSession();
@@ -1236,8 +1465,21 @@ export function StudentAttendance() {
           <ScanQrStage onScanned={handleQrScanned} onError={handleQrError} />
         )}
 
+        {stage === "verifying-passkey" && (
+          <PasskeyVerifyStage
+            qrToken={qrToken}
+            onVerified={handlePasskeyVerified}
+            onAbortStage={handleVerifyResult}
+          />
+        )}
+
         {stage === "verifying" && (
-          <VerifyingStage qrToken={qrToken} geofence={geofence} onResult={handleVerifyResult} />
+          <VerifyingStage
+            qrToken={qrToken}
+            passkeyProof={passkeyProof}
+            geofence={geofence}
+            onResult={handleVerifyResult}
+          />
         )}
 
         {stage === "success" && (
@@ -1258,6 +1500,9 @@ export function StudentAttendance() {
           stage === "permission-denied" ||
           stage === "position-unavailable" ||
           stage === "location-timeout" ||
+          stage === "passkey-not-ready" ||
+          stage === "passkey-unavailable" ||
+          stage === "passkey-failed" ||
           stage === "error") && (
           <UnavailableStage
             type={stage}

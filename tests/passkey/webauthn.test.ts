@@ -453,6 +453,16 @@ describe("configuration", () => {
     const dev = parseWebAuthnConfig({ WEBAUTHN_RP_ID: "localhost", WEBAUTHN_ORIGIN: "http://localhost:3000" });
     assert.deepEqual(dev.origins, ["http://localhost:3000"]);
   });
+
+  test("role-specific WebAuthn config messages avoid leaking secrets and guide Wardens clearly", async () => {
+    const { configErrorMessageForRole } = await import("../../lib/passkey/config");
+    const wardenMsg = configErrorMessageForRole("warden");
+    const adminMsg = configErrorMessageForRole("super_admin");
+    const studentMsg = configErrorMessageForRole("student");
+    assert.match(wardenMsg, /WEBAUTHN_RP_ID/);
+    assert.match(adminMsg, /WEBAUTHN_ORIGIN/);
+    assert.equal(studentMsg, "Passkeys are not available right now. Please contact the Warden.");
+  });
 });
 
 describe("credential status lifecycle", () => {

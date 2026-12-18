@@ -18,6 +18,7 @@ export interface IAttendanceRecord extends Document {
   status: "present" | "late" | "absent";
   attendanceSession: Schema.Types.ObjectId;
   markingMethod?: "QR_GPS" | "GPS";
+  passkeyVerified?: boolean;
   distanceFromHostel?: number;
   location?: {
     latitude: number;
@@ -86,6 +87,10 @@ const attendanceRecordSchema = new Schema<IAttendanceRecord>(
       type: String,
       enum: ["QR_GPS", "GPS"],
       default: "QR_GPS",
+    },
+    passkeyVerified: {
+      type: Boolean,
+      default: false,
     },
     distanceFromHostel: {
       type: Number,

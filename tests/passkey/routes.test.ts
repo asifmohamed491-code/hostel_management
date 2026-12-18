@@ -22,6 +22,8 @@ import { PasskeyAuditLog } from "../../models/PasskeyAuditLog";
 import { RateLimitBucket } from "../../models/RateLimitBucket";
 
 import { GET as meGET } from "../../app/api/passkeys/me/route";
+import { GET as availabilityGET } from "../../app/api/passkeys/availability/route";
+import { POST as authenticateOptionsPOST } from "../../app/api/passkeys/authenticate/options/route";
 import { POST as registerOptionsPOST } from "../../app/api/passkeys/register/options/route";
 import { POST as registerVerifyPOST } from "../../app/api/passkeys/register/verify/route";
 import { GET as overviewGET } from "../../app/api/passkeys/manage/students/route";
@@ -532,6 +534,44 @@ describe("passkey HTTP API (Stage 2)", { skip: SKIP }, () => {
         (User as unknown as { findById: unknown }).findById = original;
         console.error = silent;
       }
+    });
+
+    test("availability endpoint returns clear configuration status per role", async () => {
+      const saved = process.env.WEBAUTHN_RP_ID;
+      delete process.env.WEBAUTHN_RP_ID;
+      try {
+        const wardenRes = await call(availabilityGET, "/api/passkeys/availability", { token: wardenToken });
+        assert.equal(wardenRes.status, 200);
+        assert.equal(wardenRes.json?.available, false);
+        assert.match(wardenRes.json?.message ?? "", /WEBAUTHN_RP_ID/);
+
+        const student = await makeUser("student");
+        const studentRes = await call(availabilityGET, "/api/passkeys/availability", { token: tokenFor(student) });
+        assert.equal(studentRes.status, 200);
+        assert.equal(studentRes.json?.available, false);
+        assert.equal(studentRes.json?.message, "Passkeys are not available right now. Please contact the Warden.");
+      } finally {
+        process.env.WEBAUTHN_RP_ID = saved;
+      }
+
+      const readyRes = await call(availabilityGET, "/api/passkeys/availability", { token: wardenToken });
+      assert.equal(readyRes.status, 200);
+      assert.equal(readyRes.json?.available, true);
+    });
+
+    test("authenticate/options enforces auth, same-origin, active QR session and approved passkey", async () => {
+      const student = await makeUser("student");
+      const studentToken = tokenFor(student);
+
+      assert.equal((await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", { method: "POST" })).status, 401);
+      assert.equal(
+        (await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", { method: "POST", token: wardenToken, body: { qrToken: "x" } })).status,
+        403
+      );
+      assert.equal(
+        (await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", { method: "POST", token: studentToken, body: { qrToken: "invalid-token" } })).status,
+        400
+      );
     });
   });
 });

@@ -25,6 +25,11 @@ import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE, getHostelGeofence, evaluateGeofence } from "@/lib/constants/geofence";
 import { getAttendanceDate } from "@/lib/attendance-date";
 import { recordQrScanEvent } from "@/lib/qr-scan-events";
+import { PasskeyConfigError } from "@/lib/passkey/config";
+import { PasskeyServiceError } from "@/lib/passkey/errors";
+import { errorResponse } from "@/lib/passkey/http";
+import { verifyAttendanceAssertion } from "@/lib/passkey/service";
+import { getClientIp } from "@/lib/rate-limit";
 
 function formatTime(date: Date): string {
   return date.toLocaleTimeString("en-IN", {
@@ -247,26 +252,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // â”€â”€ 14. Create attendance record with full profile & GPS details â”€â”€
+    // ── 13.5. Passkey verification (enforced per PASSKEY_ENFORCEMENT policy) ──
+    const passkeyOutcome = await verifyAttendanceAssertion({
+      studentId: student._id.toString(),
+      attendanceSessionId: session._id.toString(),
+      passkey: body?.passkey,
+      ctx: {
+        ip: getClientIp(request.headers),
+        userAgent: request.headers.get("user-agent")?.slice(0, 400) || undefined,
+      },
+      now,
+    });
+
+    // ── 14. Create attendance record with full profile & GPS details ──
     const markedAt = new Date();
     const timeStr = formatTime(markedAt);
 
-    const regNumber = student.registerNumber?.trim() || "â€”";
+    const regNumber = student.registerNumber?.trim() || "—";
 
     const record = await AttendanceRecord.create({
       student: student._id,
       studentName: student.fullName,
       registerNumber: regNumber,
-      department: student.department?.trim() || "â€”",
-      year: student.year?.trim() || "â€”",
-      hostelBlock: student.hostelBlock?.trim() || "â€”",
-      roomNumber: student.roomNumber?.trim() || "â€”",
+      department: student.department?.trim() || "—",
+      year: student.year?.trim() || "—",
+      hostelBlock: student.hostelBlock?.trim() || "—",
+      roomNumber: student.roomNumber?.trim() || "—",
       date: attendanceDate,
       markedAt,
       // After the "late after" time in Warden Settings the mark counts as late.
       status: isLate(markedAt, (await getAttendanceSettings()).lateAfter) ? "late" : "present",
       attendanceSession: session._id,
       markingMethod: "QR_GPS",
+      passkeyVerified: passkeyOutcome.verified,
       distanceFromHostel: roundedDistance,
       location: {
         latitude,
@@ -330,6 +348,10 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof PasskeyServiceError || error instanceof PasskeyConfigError) {
+      return errorResponse(error, "student");
+    }
+
     // Handle MongoDB duplicate key error (race condition safety)
     if (error && typeof error === "object" && "code" in error && (error as { code: number }).code === 11000) {
       return NextResponse.json(

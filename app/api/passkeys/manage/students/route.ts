@@ -9,8 +9,12 @@ export const dynamic = "force-dynamic";
 
 // Warden / Super Admin (read-only): students with their passkey status.
 export async function GET(request: NextRequest) {
-  return runPasskeyRoute(request, { roles: ["warden", "super_admin"], mutating: false, limit: LIMITS.read }, async () => {
+  return runPasskeyRoute(request, { roles: ["warden", "super_admin"], mutating: false, limit: LIMITS.read }, async ({ actor }) => {
     const query = parseWith(overviewQuerySchema, Object.fromEntries(request.nextUrl.searchParams));
-    return jsonOk(await service.listPasskeyOverview(query));
+    const overview = await service.listPasskeyOverview(query);
+    return jsonOk({
+      ...overview,
+      availability: service.getPasskeyAvailability(actor.role),
+    });
   });
 }

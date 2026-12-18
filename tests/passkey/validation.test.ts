@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { PasskeyServiceError } from "../../lib/passkey/errors";
 import { describeDevice } from "../../lib/passkey/device-label";
 import {
+  authenticateOptionsBodySchema,
   authorizeBodySchema,
   historyQuerySchema,
   isObjectIdString,
@@ -13,6 +14,7 @@ import {
   overviewQuerySchema,
   parseObjectId,
   parseWith,
+  passkeyAssertionPayloadSchema,
   reasonBodySchema,
   registerVerifyBodySchema,
   replaceBodySchema,
@@ -63,12 +65,25 @@ describe("request bodies", () => {
       assert.throws(() => parseWith(registerVerifyBodySchema, bad), PasskeyServiceError, JSON.stringify(bad).slice(0, 60));
     }
   });
+
+  test("authenticate/options and attendance passkey payload validate strictly", () => {
+    assert.equal(parseWith(authenticateOptionsBodySchema, { qrToken: " OASYS-TOKEN " }).qrToken, "OASYS-TOKEN");
+    for (const bad of [{}, { qrToken: "  " }, { qrToken: "abc", extra: true }]) {
+      assert.throws(() => parseWith(authenticateOptionsBodySchema, bad), PasskeyServiceError);
+    }
+    assert.ok(parseWith(passkeyAssertionPayloadSchema, { challengeId: OID, response: { id: "cred" } }));
+    for (const bad of [{}, { challengeId: "bad", response: {} }, { challengeId: OID, response: {}, studentId: OID }]) {
+      assert.throws(() => parseWith(passkeyAssertionPayloadSchema, bad), PasskeyServiceError);
+    }
+  });
 });
 
 describe("query strings", () => {
   test("overview: defaults, coercion, empty search treated as none, hard caps", () => {
     assert.deepEqual(plain(parseWith(overviewQuerySchema, {})), { filter: "all", page: 1, limit: 20 });
     assert.deepEqual(plain(parseWith(overviewQuerySchema, { q: "  ", page: "2", limit: "50", filter: "pending" })), { filter: "pending", page: 2, limit: 50 });
+    assert.equal(parseWith(overviewQuerySchema, { filter: "revoked" }).filter, "revoked");
+    assert.equal(parseWith(overviewQuerySchema, { filter: "rejected" }).filter, "rejected");
     for (const bad of [{ limit: "51" }, { limit: "0" }, { page: "0" }, { page: "x" }, { filter: "all-of-them" }, { q: "x".repeat(101) }]) {
       assert.throws(() => parseWith(overviewQuerySchema, bad), PasskeyServiceError, JSON.stringify(bad));
     }

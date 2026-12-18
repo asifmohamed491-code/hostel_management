@@ -5,8 +5,10 @@
 //     and any proxy must never cache passkey data).
 //   • Errors use the app's existing { message } shape plus a stable `code`.
 import { NextResponse, type NextRequest } from "next/server";
-import { PasskeyConfigError, getWebAuthnConfig } from "@/lib/passkey/config";
+import { getAuthPayload } from "@/lib/auth";
+import { PasskeyConfigError, configErrorMessageForRole, getWebAuthnConfig } from "@/lib/passkey/config";
 import { PasskeyServiceError, type PasskeyErrorCode } from "@/lib/passkey/errors";
+import type { UserRole } from "@/models/User";
 
 const BASE_HEADERS = { "Cache-Control": "no-store" } as const;
 const MAX_BODY_BYTES = 32 * 1024;
@@ -19,13 +21,13 @@ export function jsonError(status: number, code: PasskeyErrorCode, message: strin
   return NextResponse.json({ message, code }, { status, headers: { ...BASE_HEADERS, ...headers } });
 }
 
-export function errorResponse(error: unknown): NextResponse {
+export function errorResponse(error: unknown, role?: UserRole): NextResponse {
   if (error instanceof PasskeyServiceError) {
     return jsonError(error.status, error.code, error.message);
   }
   if (error instanceof PasskeyConfigError) {
     console.error("Passkey configuration error:", error.message);
-    return jsonError(503, "PASSKEY_NOT_CONFIGURED", "Passkeys are not available right now. Please contact the Warden.");
+    return jsonError(503, "PASSKEY_NOT_CONFIGURED", configErrorMessageForRole(role));
   }
   console.error("Unexpected passkey API error:", error);
   return NextResponse.json({ message: "Something went wrong. Please try again." }, { status: 500, headers: BASE_HEADERS });
@@ -47,7 +49,7 @@ export function checkSameOrigin(request: NextRequest): NextResponse | null {
   try {
     allowed = getWebAuthnConfig().origins;
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse(error, getAuthPayload(request)?.role);
   }
   if (!allowed.includes(origin)) return jsonError(403, "ORIGIN_NOT_ALLOWED", "Request origin is not allowed.");
   return null;

@@ -175,3 +175,10 @@ export function parseWebAuthnConfig(env: Env): WebAuthnConfig {
 export function getWebAuthnConfig(env: Env = process.env): WebAuthnConfig {
   return parseWebAuthnConfig(env);
 }
+
+export function configErrorMessageForRole(role?: "student" | "warden" | "super_admin"): string {
+  if (role === "warden" || role === "super_admin") {
+    return "Passkeys are not configured on the server. Set WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN in your environment variables and restart the app.";
+  }
+  return "Passkeys are not available right now. Please contact the Warden.";
+}

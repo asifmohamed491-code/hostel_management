@@ -24,6 +24,7 @@ export const LIMITS = {
   wardenActions: { name: "warden", ...PASSKEY_RATE_LIMITS.wardenActions },
   registrationOptions: { name: "reg-options", ...PASSKEY_RATE_LIMITS.registrationOptions },
   registrationVerify: { name: "reg-verify", ...PASSKEY_RATE_LIMITS.registrationVerify },
+  attendanceChallenge: { name: "att-options", ...PASSKEY_RATE_LIMITS.attendanceChallenge },
 } as const satisfies Record<string, RateLimitSpec>;
 
 export interface PasskeyRouteOptions {
@@ -42,6 +43,7 @@ export async function runPasskeyRoute(
   options: PasskeyRouteOptions,
   handler: (context: PasskeyRouteContext) => Promise<NextResponse>
 ): Promise<NextResponse> {
+  let actorRole: UserRole | undefined;
   try {
     if (options.mutating) {
       const refused = checkSameOrigin(request);
@@ -49,6 +51,7 @@ export async function runPasskeyRoute(
     }
 
     const actor = await authenticateActor(request, options.roles);
+    actorRole = actor.role;
     const ip = getClientIp(request.headers);
     const userAgent = request.headers.get("user-agent")?.slice(0, 400) || undefined;
 
@@ -82,6 +85,6 @@ export async function runPasskeyRoute(
 
     return await handler({ actor, ctx: { ip, userAgent } });
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse(error, actorRole);
   }
 }

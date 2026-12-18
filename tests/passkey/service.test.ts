@@ -866,4 +866,85 @@ describe("passkey service (Stage 2)", { skip: SKIP }, () => {
       await expectError(service.getStudentPasskeyDetail(id(warden)), "STUDENT_NOT_FOUND");
     });
   });
+
+  /* ─────────────────────── availability & attendance verification ─────────────────────── */
+
+  describe("availability and attendance passkey verification", () => {
+    test("getPasskeyAvailability reports unavailable with role-specific message when unconfigured", () => {
+      const saved = process.env.WEBAUTHN_RP_ID;
+      delete process.env.WEBAUTHN_RP_ID;
+      try {
+        const wardenAvail = service.getPasskeyAvailability("warden");
+        assert.equal(wardenAvail.available, false);
+        assert.equal(wardenAvail.code, "PASSKEY_NOT_CONFIGURED");
+        assert.match(wardenAvail.message ?? "", /WEBAUTHN_RP_ID/);
+
+        const studentAvail = service.getPasskeyAvailability("student");
+        assert.equal(studentAvail.available, false);
+        assert.equal(studentAvail.message, "Passkeys are not available right now. Please contact the Warden.");
+      } finally {
+        process.env.WEBAUTHN_RP_ID = saved;
+      }
+      assert.equal(service.getPasskeyAvailability("warden").available, true);
+    });
+
+    test("verifyAttendanceAssertion enforces PASSKEY_ENFORCEMENT modes (off / enrolled / all) and single-use challenges", async () => {
+      const sessionId = new mongoose.Types.ObjectId().toString();
+      const enrolled = await makeUser("student");
+      const unenrolled = await makeUser("student");
+      const phone = newPhone();
+      await registerAndApprove(enrolled, warden, phone);
+
+      // off → never requires passkey
+      delete process.env.PASSKEY_ENFORCEMENT;
+      assert.deepEqual(
+        await service.verifyAttendanceAssertion({ studentId: id(enrolled), attendanceSessionId: sessionId }),
+        { required: false, verified: false }
+      );
+
+      // enrolled → unenrolled skips passkey, enrolled must authenticate
+      process.env.PASSKEY_ENFORCEMENT = "enrolled";
+      assert.deepEqual(
+        await service.verifyAttendanceAssertion({ studentId: id(unenrolled), attendanceSessionId: sessionId }),
+        { required: false, verified: false }
+      );
+      await expectError(
+        service.verifyAttendanceAssertion({ studentId: id(enrolled), attendanceSessionId: sessionId }),
+        "PASSKEY_REQUIRED"
+      );
+
+      const authOpts = await service.startAttendanceAuthentication({
+        studentId: id(enrolled),
+        attendanceSessionId: sessionId,
+        ctx: CTX,
+      });
+      const assertion = phone.createAssertion({ challenge: authOpts.options.challenge });
+      const ok = await service.verifyAttendanceAssertion({
+        studentId: id(enrolled),
+        attendanceSessionId: sessionId,
+        passkey: { challengeId: authOpts.challengeId, response: assertion },
+        ctx: CTX,
+      });
+      assert.equal(ok.required, true);
+      assert.equal(ok.verified, true);
+
+      // replay of the same challenge is refused
+      await expectError(
+        service.verifyAttendanceAssertion({
+          studentId: id(enrolled),
+          attendanceSessionId: sessionId,
+          passkey: { challengeId: authOpts.challengeId, response: assertion },
+        }),
+        "PASSKEY_VERIFICATION_FAILED"
+      );
+
+      // all → unenrolled is rejected
+      process.env.PASSKEY_ENFORCEMENT = "all";
+      await expectError(
+        service.verifyAttendanceAssertion({ studentId: id(unenrolled), attendanceSessionId: sessionId }),
+        "PASSKEY_NOT_ENROLLED"
+      );
+      delete process.env.PASSKEY_ENFORCEMENT;
+    });
+  });
 });

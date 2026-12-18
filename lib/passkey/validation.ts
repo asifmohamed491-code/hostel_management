@@ -43,11 +43,19 @@ export const registerVerifyBodySchema = z
   .object({ challengeId: objectIdSchema, response: z.record(z.unknown()) })
   .strict();
 
+export const authenticateOptionsBodySchema = z
+  .object({ qrToken: z.string().trim().min(1, "QR code is required to mark attendance.").max(500, "Invalid QR token.") })
+  .strict();
+
+export const passkeyAssertionPayloadSchema = z
+  .object({ challengeId: objectIdSchema, response: z.record(z.unknown()) })
+  .strict();
+
 const emptyToUndefined = (value: string | undefined) => (value ? value : undefined);
 
 export const overviewQuerySchema = z.object({
   q: z.string().trim().max(100).optional().transform(emptyToUndefined),
-  filter: z.enum(["all", "approved", "pending", "not_enrolled", "authorized"]).default("all"),
+  filter: z.enum(["all", "approved", "pending", "not_enrolled", "authorized", "revoked", "rejected"]).default("all"),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

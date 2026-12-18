@@ -28,6 +28,8 @@ import {
   DoorOpen,
   LogOut,
   FileBarChart,
+  KeyRound,
+  Fingerprint,
 } from "lucide-react";
 import type { UserRole } from "@/models/User";
 
@@ -64,6 +66,11 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Student Attendance",
         href: "/dashboard/warden/attendance",
         icon: ClipboardCheck,
+      },
+      {
+        label: "Passkeys",
+        href: "/dashboard/warden/passkeys",
+        icon: KeyRound,
       },
       {
         label: "Rooms",
@@ -220,6 +227,11 @@ const STUDENT_NAV_SECTIONS: NavSection[] = [
         label: "Attendance",
         href: "/dashboard/student/attendance",
         icon: ClipboardList,
+      },
+      {
+        label: "Passkey",
+        href: "/dashboard/student/passkey",
+        icon: Fingerprint,
       },
       {
         label: "Food Menu",

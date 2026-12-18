@@ -17,20 +17,35 @@
 //     written the grant is undone. Restrictive actions (revoke, reject, cancel) are audited on a
 //     best-effort basis so a logging problem can never prevent a revocation.
 import type { FilterQuery, Types } from "mongoose";
-import { User } from "@/models/User";
+import { User, type UserRole } from "@/models/User";
 import { PasskeyCredential } from "@/models/PasskeyCredential";
 import { PasskeyRegistrationAuthorization } from "@/models/PasskeyRegistrationAuthorization";
 import { PasskeyChallenge } from "@/models/PasskeyChallenge";
 import { PasskeyAuditLog, type PasskeyAuditEvent } from "@/models/PasskeyAuditLog";
 import { PasskeyServiceError } from "@/lib/passkey/errors";
-import { REGISTRATION_AUTHORIZATION_TTL_MS, getBackupPolicy, getWebAuthnConfig } from "@/lib/passkey/config";
+import {
+  PASSKEY_RATE_LIMITS,
+  PasskeyConfigError,
+  REGISTRATION_AUTHORIZATION_TTL_MS,
+  configErrorMessageForRole,
+  getBackupPolicy,
+  getPasskeyEnforcement,
+  getWebAuthnConfig,
+} from "@/lib/passkey/config";
 import { createChallenge, consumeChallenge } from "@/lib/passkey/challenges";
-import { buildRegistrationOptions, verifyRegistration } from "@/lib/passkey/webauthn";
+import {
+  buildAuthenticationOptions,
+  buildRegistrationOptions,
+  verifyAssertion,
+  verifyRegistration,
+} from "@/lib/passkey/webauthn";
 import { evaluateBackupPolicy } from "@/lib/passkey/backup-policy";
+import { applyVerifiedAssertion } from "@/lib/passkey/credential-store";
 import { statusPatch } from "@/lib/passkey/credential-status";
 import { recordAudit } from "@/lib/passkey/audit";
 import { describeDevice } from "@/lib/passkey/device-label";
-import { isObjectIdString } from "@/lib/passkey/validation";
+import { isObjectIdString, parseWith, passkeyAssertionPayloadSchema } from "@/lib/passkey/validation";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import {
   toAuditView,
   toAuthorizationView,
@@ -38,7 +53,7 @@ import {
   toStudentView,
   type NameMap,
 } from "@/lib/passkey/views";
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 
 export interface ActionContext {
   ip?: string;
@@ -561,7 +576,10 @@ export async function getMyPasskeyStatus(studentId: string, now: Date = new Date
   const [active, authorization, last] = await Promise.all([
     PasskeyCredential.findOne({ student: studentId, active: true }).lean(),
     loadOpenAuthorization(studentId, now),
-    PasskeyCredential.findOne({ student: studentId, active: { $exists: false } }).sort({ registeredAt: -1 }).select("status").lean(),
+    PasskeyCredential.findOne({ student: studentId, active: { $exists: false } })
+      .sort({ registeredAt: -1, _id: -1 })
+      .select("status label registeredAt revokedAt revokedReason rejectedAt rejectedReason")
+      .lean(),
   ]);
   return {
     enrollment: active ? (active.status as "pending_approval" | "approved") : ("none" as const),
@@ -574,14 +592,28 @@ export async function getMyPasskeyStatus(studentId: string, now: Date = new Date
         }
       : undefined,
     registrationAuthorized: Boolean(authorization),
+    ...(authorization ? { authorizationPurpose: authorization.purpose } : {}),
     authorizationExpiresAt: authorization?.expiresAt.toISOString(),
     lastOutcome: !active && last ? (last.status as "rejected" | "revoked") : undefined,
+    ...(last
+      ? {
+          previousCredential: {
+            status: last.status as "rejected" | "revoked",
+            label: last.label ?? "Unknown device",
+            registeredAt: last.registeredAt.toISOString(),
+            revokedAt: last.revokedAt?.toISOString(),
+            revokedReason: last.revokedReason,
+            rejectedAt: last.rejectedAt?.toISOString(),
+            rejectedReason: last.rejectedReason,
+          },
+        }
+      : {}),
   };
 }
 
 export async function listPasskeyOverview(input: {
   q?: string;
-  filter: "all" | "approved" | "pending" | "not_enrolled" | "authorized";
+  filter: "all" | "approved" | "pending" | "not_enrolled" | "authorized" | "revoked" | "rejected";
   page: number;
   limit: number;
   now?: Date;
@@ -604,9 +636,17 @@ export async function listPasskeyOverview(input: {
     where._id = { $nin: await PasskeyCredential.distinct("student", { active: true }) };
   } else if (input.filter === "authorized") {
     where._id = { $in: await PasskeyRegistrationAuthorization.distinct("student", openAuthorizationFilter(at)) };
+  } else if (input.filter === "revoked" || input.filter === "rejected") {
+    const targetStatus = input.filter === "revoked" ? "revoked" : "rejected";
+    const matched = await PasskeyCredential.aggregate<{ _id: Types.ObjectId }>([
+      { $sort: { registeredAt: -1, _id: -1 } },
+      { $group: { _id: "$student", latestStatus: { $first: "$status" } } },
+      { $match: { latestStatus: targetStatus } },
+    ]);
+    where._id = { $in: matched.map((m) => m._id) };
   }
 
-  const [total, students] = await Promise.all([
+  const [total, students, totalStudents, approvedCount, pendingCount, revokedCount] = await Promise.all([
     User.countDocuments(where),
     User.find(where)
       .sort({ fullName: 1, _id: 1 })
@@ -614,7 +654,12 @@ export async function listPasskeyOverview(input: {
       .limit(input.limit)
       .select("fullName email registerNumber roomNumber hostelBlock")
       .lean(),
+    User.countDocuments({ role: "student" }),
+    PasskeyCredential.countDocuments({ active: true, status: "approved" }),
+    PasskeyCredential.countDocuments({ active: true, status: "pending_approval" }),
+    PasskeyCredential.countDocuments({ status: "revoked" }),
   ]);
+
   const ids = students.map((s) => s._id);
   const [credentials, authorizations] = await Promise.all([
     PasskeyCredential.find({ student: { $in: ids }, active: true }).lean(),
@@ -623,19 +668,44 @@ export async function listPasskeyOverview(input: {
   const credentialByStudent = new Map(credentials.map((c) => [c.student.toString(), c]));
   const authorizationByStudent = new Map(authorizations.map((a) => [a.student.toString(), a]));
 
+  const noActiveIds = ids.filter((id) => !credentialByStudent.has(id.toString()));
+  const inactiveCredentials = noActiveIds.length
+    ? await PasskeyCredential.find({ student: { $in: noActiveIds }, active: { $exists: false } })
+        .sort({ registeredAt: -1, _id: -1 })
+        .lean()
+    : [];
+  const lastCredentialByStudent = new Map<string, (typeof inactiveCredentials)[number]>();
+  for (const cred of inactiveCredentials) {
+    const key = cred.student.toString();
+    if (!lastCredentialByStudent.has(key)) {
+      lastCredentialByStudent.set(key, cred);
+    }
+  }
+
   return {
     page: input.page,
     limit: input.limit,
     total,
+    summary: {
+      totalStudents,
+      approved: approvedCount,
+      pending: pendingCount,
+      notEnrolled: Math.max(0, totalStudents - approvedCount - pendingCount),
+      revoked: revokedCount,
+    },
     students: students.map((student) => {
-      const credential = credentialByStudent.get(student._id.toString());
-      const authorization = authorizationByStudent.get(student._id.toString());
+      const sid = student._id.toString();
+      const credential = credentialByStudent.get(sid);
+      const lastCredential = !credential ? lastCredentialByStudent.get(sid) : undefined;
+      const authorization = authorizationByStudent.get(sid);
       return {
         ...toStudentView(student),
         passkey: credential
           ? toCredentialView(credential)
           : { status: "none" as const },
+        ...(lastCredential ? { lastCredential: toCredentialView(lastCredential) } : {}),
         registrationOpen: Boolean(authorization),
+        ...(authorization ? { authorizationPurpose: authorization.purpose } : {}),
         authorizationExpiresAt: authorization?.expiresAt.toISOString(),
       };
     }),
@@ -700,4 +770,302 @@ export async function listPasskeyHistory(input: {
   ]);
   const names = await namesFor(entries.flatMap((e) => [e.actor, e.student]));
   return { page: input.page, limit: input.limit, total, entries: entries.map((e) => toAuditView(e, names)) };
+}
+
+/* ───────────────────────── Availability & attendance authentication ───────────────────────── */
+
+export function getPasskeyAvailability(role?: UserRole) {
+  const enforcement = getPasskeyEnforcement().mode;
+  const backupPolicy = getBackupPolicy().policy;
+  try {
+    getWebAuthnConfig();
+    return {
+      available: true as const,
+      enforcement,
+      backupPolicy,
+    };
+  } catch (error) {
+    if (error instanceof PasskeyConfigError) {
+      return {
+        available: false as const,
+        code: "PASSKEY_NOT_CONFIGURED" as const,
+        enforcement,
+        backupPolicy,
+        message: configErrorMessageForRole(role),
+      };
+    }
+    throw error;
+  }
+}
+
+export async function startAttendanceAuthentication(input: {
+  studentId: string;
+  attendanceSessionId: string;
+  ctx?: ActionContext;
+  now?: Date;
+}) {
+  const at = input.now ?? new Date();
+  const config = getWebAuthnConfig();
+  await getStudent(input.studentId);
+
+  const active = await PasskeyCredential.findOne({ student: input.studentId, active: true })
+    .select("credentialId transports status")
+    .lean();
+
+  if (!active) {
+    throw new PasskeyServiceError(
+      "PASSKEY_NOT_ENROLLED",
+      403,
+      "You do not have an approved passkey yet. Visit the Passkey page and ask your Warden to authorize registration."
+    );
+  }
+  if (active.status !== "approved") {
+    throw new PasskeyServiceError(
+      "PASSKEY_PENDING_APPROVAL",
+      403,
+      "Your registered passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
+    );
+  }
+
+  const options = await buildAuthenticationOptions({
+    config,
+    allowCredentials: [{ credentialId: active.credentialId, transports: active.transports }],
+  });
+
+  // Supersede older unconsumed authentication challenges for this student + session.
+  await PasskeyChallenge.updateMany(
+    {
+      student: input.studentId,
+      purpose: "authentication",
+      attendanceSession: input.attendanceSessionId,
+      consumedAt: { $exists: false },
+    },
+    { $set: { consumedAt: at } }
+  );
+
+  const challenge = await createChallenge({
+    challenge: options.challenge,
+    student: input.studentId,
+    purpose: "authentication",
+    attendanceSession: input.attendanceSessionId,
+    now: at,
+  });
+
+  await recordAudit({
+    event: "attendance_challenge_issued",
+    student: input.studentId,
+    actor: input.studentId,
+    actorRole: "student",
+    credential: active._id,
+    attendanceSession: input.attendanceSessionId,
+    ip: input.ctx?.ip,
+    userAgent: input.ctx?.userAgent,
+  });
+
+  return {
+    challengeId: challenge.id as string,
+    options,
+    expiresAt: challenge.expiresAt.toISOString(),
+  };
+}
+
+export async function verifyAttendanceAssertion(input: {
+  studentId: string;
+  attendanceSessionId: string;
+  passkey?: unknown;
+  ctx?: ActionContext;
+  now?: Date;
+}): Promise<{ required: false; verified: false } | { required: true; verified: true; credentialRecordId: string }> {
+  const at = input.now ?? new Date();
+  const enforcement = getPasskeyEnforcement().mode;
+  if (enforcement === "off") {
+    return { required: false, verified: false };
+  }
+
+  const active = await PasskeyCredential.findOne({ student: input.studentId, active: true })
+    .select("+publicKey")
+    .lean();
+
+  const approved = active && active.status === "approved" ? active : null;
+  const required = enforcement === "all" || (enforcement === "enrolled" && Boolean(approved));
+  if (!required) {
+    return { required: false, verified: false };
+  }
+
+  // Fail closed when enforcement is active for this student and WebAuthn is unconfigured.
+  const config = getWebAuthnConfig();
+
+  const baseAudit = {
+    student: input.studentId,
+    actor: input.studentId,
+    actorRole: "student" as const,
+    attendanceSession: input.attendanceSessionId,
+    ip: input.ctx?.ip,
+    userAgent: input.ctx?.userAgent,
+  };
+
+  if (!approved) {
+    if (active?.status === "pending_approval") {
+      await recordAudit({
+        event: "attendance_rejected",
+        ...baseAudit,
+        credential: active._id,
+        reason: "credential_pending_approval",
+      });
+      throw new PasskeyServiceError(
+        "PASSKEY_PENDING_APPROVAL",
+        403,
+        "Your passkey is pending Warden approval. Ask your Warden to approve it before marking attendance."
+      );
+    }
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      reason: "no_approved_passkey",
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_NOT_ENROLLED",
+      403,
+      "An approved passkey is required to mark attendance. Visit the Passkey page and ask your Warden to authorize registration."
+    );
+  }
+
+  const verifyLimit = await consumeRateLimit({
+    key: `passkey:att-verify:u:${input.studentId}`,
+    limit: PASSKEY_RATE_LIMITS.attendanceVerify.limit,
+    windowMs: PASSKEY_RATE_LIMITS.attendanceVerify.windowMs,
+    now: at,
+  });
+  if (!verifyLimit.allowed) {
+    await recordAudit({
+      event: "rate_limited",
+      ...baseAudit,
+      credential: approved._id,
+      reason: "attendance_verify",
+    });
+    throw new PasskeyServiceError("RATE_LIMITED", 429, "Too many passkey verification attempts. Please wait a moment and try again.");
+  }
+
+  if (!input.passkey || typeof input.passkey !== "object") {
+    throw new PasskeyServiceError(
+      "PASSKEY_REQUIRED",
+      403,
+      "Passkey verification is required to mark attendance."
+    );
+  }
+
+  const parsed = parseWith(passkeyAssertionPayloadSchema, input.passkey);
+
+  const consumed = await consumeChallenge({
+    challengeId: parsed.challengeId,
+    student: input.studentId,
+    purpose: "authentication",
+    attendanceSession: input.attendanceSessionId,
+    now: at,
+  });
+  if (!consumed.ok) {
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      credential: approved._id,
+      reason: `challenge_${consumed.reason}`,
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "Passkey challenge expired or already used. Please verify your passkey again."
+    );
+  }
+
+  const verified = await verifyAssertion({
+    config,
+    response: parsed.response as unknown as AuthenticationResponseJSON,
+    expectedChallenge: consumed.challenge,
+    credential: {
+      credentialId: approved.credentialId,
+      publicKey: approved.publicKey,
+      counter: approved.counter,
+      transports: approved.transports,
+    },
+  });
+
+  if (!verified.ok) {
+    if (verified.detail && /counter/i.test(verified.detail)) {
+      await recordAudit({
+        event: "counter_regression",
+        ...baseAudit,
+        credential: approved._id,
+        reason: verified.detail,
+      });
+    }
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      credential: approved._id,
+      reason: verified.reason,
+      meta: verified.detail ? { detail: verified.detail } : undefined,
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "Passkey verification failed. Please try again using your registered device."
+    );
+  }
+
+  const backupPolicy = evaluateBackupPolicy(getBackupPolicy().policy, {
+    backupEligible: verified.assertion.backupEligible,
+    backedUp: verified.assertion.backedUp,
+  });
+  if (!backupPolicy.allowed) {
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      credential: approved._id,
+      reason: backupPolicy.reason,
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "This passkey can be synced across devices, which is not permitted by hostel policy."
+    );
+  }
+
+  const applied = await applyVerifiedAssertion({
+    credentialDocId: approved._id.toString(),
+    expectedCounter: approved.counter,
+    newCounter: verified.assertion.newCounter,
+    backedUp: verified.assertion.backedUp,
+    flags: backupPolicy.flags,
+    now: at,
+  });
+
+  if (!applied) {
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      credential: approved._id,
+      reason: "credential_revoked_or_counter_race",
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "Passkey verification could not be completed. Please try again or contact the Warden."
+    );
+  }
+
+  await recordAudit({
+    event: "attendance_verified",
+    ...baseAudit,
+    credential: approved._id,
+    meta: {
+      backupEligible: verified.assertion.backupEligible,
+      backedUp: verified.assertion.backedUp,
+    },
+  });
+
+  return {
+    required: true,
+    verified: true,
+    credentialRecordId: approved._id.toString(),
+  };
 }

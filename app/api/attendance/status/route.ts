@@ -12,6 +12,21 @@ import { AttendanceRecord } from "@/models/AttendanceRecord";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { HOSTEL_GEOFENCE } from "@/lib/constants/geofence";
 import { getAttendanceDate } from "@/lib/attendance-date";
+import { getMyPasskeyStatus, getPasskeyAvailability } from "@/lib/passkey/service";
+
+async function studentPasskeyInfo(studentId: string) {
+  const availability = getPasskeyAvailability("student");
+  const status = await getMyPasskeyStatus(studentId);
+  const required =
+    availability.enforcement === "all" ||
+    (availability.enforcement === "enrolled" && status.enrollment === "approved");
+  return {
+    enforcement: availability.enforcement,
+    available: availability.available,
+    enrollment: status.enrollment,
+    required,
+  };
+}
 
 /**
  * The signed-in student's OWN attendance record for any of the given attendance dates, or null.
@@ -68,13 +83,17 @@ export async function GET(request: NextRequest) {
     // If no session exists at all
     if (!session) {
       // Already-marked detection does not depend on a session existing
-      const studentRecord = payload.role === "student" ? await findOwnRecord(payload.userId, [today]) : null;
+      const [studentRecord, passkey] =
+        payload.role === "student"
+          ? await Promise.all([findOwnRecord(payload.userId, [today]), studentPasskeyInfo(payload.userId)])
+          : [null, undefined];
 
       return NextResponse.json(
         {
           hasActiveSession: false,
           session: null,
           studentRecord,
+          ...(passkey ? { passkey } : {}),
           geofence: {
             latitude: HOSTEL_GEOFENCE.latitude,
             longitude: HOSTEL_GEOFENCE.longitude,
@@ -105,10 +124,14 @@ export async function GET(request: NextRequest) {
     // The session's own date is added only while that session can still accept attendance
     // (e.g. a session started before midnight), because /mark would reject a duplicate for it.
     let studentRecord = null;
+    let passkey = undefined;
     if (payload.role === "student") {
       const sessionUsable = session.active && !isExpired;
       const datesToCheck = sessionUsable && session.date && session.date !== today ? [today, session.date] : [today];
-      studentRecord = await findOwnRecord(payload.userId, datesToCheck);
+      [studentRecord, passkey] = await Promise.all([
+        findOwnRecord(payload.userId, datesToCheck),
+        studentPasskeyInfo(payload.userId),
+      ]);
     }
 
     // Get warden name from populated field
@@ -134,6 +157,7 @@ export async function GET(request: NextRequest) {
           generatedBy: wardenName,
         },
         studentRecord,
+        ...(passkey ? { passkey } : {}),
         geofence: {
           latitude: HOSTEL_GEOFENCE.latitude,
           longitude: HOSTEL_GEOFENCE.longitude,
