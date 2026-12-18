@@ -32,7 +32,11 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
         <div className="relative z-10 flex h-full w-full flex-col overflow-hidden lg:pl-[260px]">
           <Topbar />
-          {/* Navigation on mobile is the Sidebar drawer only (no bottom bar);
+          {/* The Topbar floats over this column (absolute), so pages scroll
+              under its glass; `pt-16 sm:pt-20` keeps the first content clear
+              of it at the top.
+
+              Navigation on mobile is the Sidebar drawer only (no bottom bar);
               the bottom padding keeps clear of the phone's home indicator.
               `overscroll-contain` keeps this the ONLY scroll container
               on the page — the outer wrapper above is a strict
@@ -51,7 +55,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               restructured. */}
           <main
             id="dashboard-scroll-container"
-            className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-6 pb-[max(2rem,env(safe-area-inset-bottom))] lg:px-8"
+            className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-3.5 pt-16 sm:px-6 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] lg:px-8"
           >
             {children}
           </main>

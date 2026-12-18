@@ -75,14 +75,31 @@ export function Topbar() {
     };
   }, [notificationsOpen]);
 
-  // Scroll state for the topbar backdrop
+  // Scroll state for the topbar glass, and the progress line along its edge
+  // (written straight to the DOM once a frame, so scrolling never re-renders).
+  const progressRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const scrollContainer = document.getElementById("dashboard-scroll-container");
     if (!scrollContainer) return;
-    const updateScrolledState = () => setIsScrolled(scrollContainer.scrollTop > 0);
-    updateScrolledState();
-    scrollContainer.addEventListener("scroll", updateScrolledState, { passive: true });
-    return () => scrollContainer.removeEventListener("scroll", updateScrolledState);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+      setIsScrolled(scrollTop > 0);
+      const range = scrollHeight - clientHeight;
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${range > 0 ? Math.min(1, scrollTop / range) : 0})`;
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    scrollContainer.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scrollContainer.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   // ─── Notification Panel ────────────────────────────────────────────
@@ -222,15 +239,11 @@ export function Topbar() {
   ) : null;
 
   return (
-    <header className="sticky top-0 z-20 isolate flex h-16 w-full items-center justify-between gap-1.5 sm:gap-2 px-3.5 sm:px-4 sm:h-20 lg:px-8">
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute inset-0 z-0 border-b transition-[background-color,backdrop-filter,border-color,box-shadow] duration-300 ${
-          isScrolled
-            ? "border-white/20 bg-white/10 shadow-[0_3px_12px_rgba(76,29,149,0.05)] backdrop-blur-[6px]"
-            : "border-transparent bg-transparent shadow-none backdrop-blur-0"
-        }`}
-      />
+    <header className="absolute inset-x-0 top-0 z-20 isolate flex h-16 w-full lg:left-[260px] lg:w-auto items-center justify-between gap-1.5 sm:gap-2 px-3.5 sm:px-4 sm:h-20 lg:px-8">
+      {/* Liquid glass: page content scrolls underneath and shows through,
+          frosted; it turns a little denser once the page is scrolled. */}
+      <div aria-hidden data-scrolled={isScrolled} className="topbar-glass pointer-events-none absolute inset-0 z-0" />
+      <div aria-hidden ref={progressRef} className="topbar-progress pointer-events-none absolute inset-x-0 bottom-0 z-[1]" />
       {/* Hamburger — mobile/tablet only (same breakpoint the Sidebar
           rail itself uses to hide), opens the existing Sidebar as a
           slide-in drawer. Not rendered at all visually at `lg` and up,

@@ -2,7 +2,13 @@
 
 import { useRef } from "react";
 import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
-import { useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
+import { useSessionStatus, useWardenAttendanceStats, type SessionStatus } from "@/hooks/useWardenAttendanceStats";
+
+const SESSION_BADGE: Record<SessionStatus, { label: string; tone: string; dot: string }> = {
+  active: { label: "Active", tone: "text-emerald-600 border-emerald-200", dot: "bg-emerald-500 animate-pulse" },
+  expired: { label: "QR Expired", tone: "text-rose-600 border-rose-200", dot: "bg-rose-500" },
+  none: { label: "Not Started", tone: "text-heading/60 border-white/70", dot: "bg-slate-400" },
+};
 
 export interface WelcomeCardProps {
   greeting?: string;
@@ -90,7 +96,8 @@ export function WelcomeCard({
 }
 
 function TodayAttendanceCard() {
-  const { stats } = useWardenAttendanceStats();
+  const { stats, session } = useWardenAttendanceStats();
+  const badge = SESSION_BADGE[useSessionStatus(session)];
   const todayAttendance = stats?.todayAttendance || {
     present: 0,
     late: 0,
@@ -137,9 +144,12 @@ function TodayAttendanceCard() {
             </span>
           </div>
 
-          <span className="flex items-center gap-1.5 rounded-full bg-white/85 px-3 py-1 text-[11px] font-bold text-emerald-600 border border-emerald-200 shadow-xs backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            Active
+          <span
+            title="Today's QR attendance session"
+            className={`flex items-center gap-1.5 rounded-full border bg-white/85 px-3 py-1 text-[11px] font-bold shadow-xs backdrop-blur-md ${badge.tone}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${badge.dot}`} />
+            {badge.label}
           </span>
         </div>
 

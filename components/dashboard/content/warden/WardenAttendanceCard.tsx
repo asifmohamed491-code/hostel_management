@@ -7,7 +7,7 @@
 // the dedicated Attendance management page.
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
+import { useSessionStatus, useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
 import { DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 
 export function WardenAttendanceCard() {
@@ -33,26 +33,11 @@ export function WardenAttendanceCard() {
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState<Date>(() => new Date());
-
-  // Re-render once, at the moment the session expires
-  const expiresAt = session?.expiresAt;
-  useEffect(() => {
-    setNow(new Date());
-    if (!expiresAt) return;
-    const remaining = new Date(expiresAt).getTime() - Date.now();
-    if (!(remaining > 0)) return;
-    const timer = setTimeout(() => setNow(new Date()), remaining + 50);
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const sessionStatus = useSessionStatus(session);
 
   // First generate: switch to the QR layout at once and fill it when the server answers.
   const pending = generating && !session;
-  const isExpired = !pending && Boolean(
-    session?.expired ||
-    !session?.active ||
-    (session?.expiresAt && now.getTime() >= new Date(session.expiresAt).getTime())
-  );
+  const isExpired = !pending && sessionStatus !== "active";
 
   /* ── Generate new session ───────────────────────────────────────── */
   const handleGenerate = async () => {
