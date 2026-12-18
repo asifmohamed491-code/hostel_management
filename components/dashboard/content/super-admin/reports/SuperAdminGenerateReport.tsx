@@ -40,6 +40,7 @@ import {
   X,
 } from "lucide-react";
 
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { ReportPrintLayout } from "@/components/dashboard/content/super-admin/reports/ReportPrintLayout";
 import { cn } from "@/lib/cn";
@@ -214,7 +215,7 @@ function SummaryCards({ items }: { items: ReportSummaryItem[] }) {
           className="sa-student-action-btn min-w-0 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5 backdrop-blur-md"
         >
           <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-heading/45">{item.label}</p>
-          <p className="mt-1.5 text-[22px] font-bold leading-tight tracking-tight text-heading">{item.value}</p>
+          <p data-count className="mt-1.5 text-[22px] font-bold leading-tight tracking-tight text-heading">{item.value}</p>
           {item.caption && <p className="mt-0.5 truncate text-[11.5px] font-medium text-heading/45">{item.caption}</p>}
         </div>
       ))}
@@ -320,7 +321,7 @@ function ReportBody({
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody data-rows>
                     {table.rows.length === 0 ? (
                       <tr>
                         <td colSpan={table.columns.length} className="px-3.5 py-8 text-center font-medium text-heading/50">
@@ -683,7 +684,7 @@ export function SuperAdminGenerateReport() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header */}
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Generate Report</h1>
@@ -711,6 +712,7 @@ export function SuperAdminGenerateReport() {
       <div
         role="radiogroup"
         aria-label="Report type"
+        data-reveal-group
         className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-5 xl:gap-4"
       >
         {REPORT_CATEGORIES.map((c) => {
@@ -883,6 +885,7 @@ export function SuperAdminGenerateReport() {
               </button>
             </StateMessage>
           ) : visibleReport ? (
+            <DashboardSwap id={`${loadedKey}|${page}`} ready={!busy}>
             <ReportBody
               report={visibleReport}
               error={error}
@@ -891,11 +894,12 @@ export function SuperAdminGenerateReport() {
               onPage={setPage}
               onRetry={() => setReloadKey((k) => k + 1)}
             />
+            </DashboardSwap>
           ) : null}
         </div>
       </DashboardCard>
 
       {printData && typeof document !== "undefined" && createPortal(<ReportPrintLayout report={printData} />, document.body)}
-    </div>
+    </DashboardReveal>
   );
 }

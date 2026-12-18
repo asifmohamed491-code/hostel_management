@@ -80,7 +80,7 @@ export function RoomDirectoryList({ rooms, startIndex, onAction }: RoomDirectory
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {rows.map(({ room, serial, available }) => (
               <tr key={room.id} className="group">
                 <td className={`${CELL} w-14 rounded-l-2xl border-l tabular-nums text-heading/60`}>{serial}</td>
@@ -102,7 +102,7 @@ export function RoomDirectoryList({ rooms, startIndex, onAction }: RoomDirectory
         </table>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {rows.map(({ room, serial, available }) => (
           <li
             key={room.id}

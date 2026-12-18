@@ -6,6 +6,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Coffee, Eye, History, MessageSquareText, Moon, Pencil, Send, UtensilsCrossed } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { FeedbackDetails } from "@/components/dashboard/content/food-feedback/FeedbackDetails";
 import { FeedbackFormModal } from "@/components/dashboard/content/food-feedback/FeedbackFormModal";
@@ -111,8 +112,8 @@ export function StudentFoodFeedback() {
   const viewing = dialog?.type === "view" ? mine.find((e) => e.id === dialog.id) : undefined;
   const formMeal = dialog?.type === "form" ? dialog.meal : null;
 
-  return shell(
-    <>
+  return (
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/student" subtitle="Rate your hostel meals and see what the warden says." date={today} />
       <PreviewNotice
         switcher={switcher}
@@ -125,7 +126,7 @@ export function StudentFoodFeedback() {
       {menuError && <MenuError message={menuError} onRetry={reload} />}
 
       <h2 className="text-[16px] font-semibold text-heading">Today&apos;s Meals</h2>
-      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
+      <div data-reveal-group className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
         {MEALS.map(({ id, label }) => {
           const Icon = ICONS[id];
           const info = mealInfo(id);
@@ -153,7 +154,7 @@ export function StudentFoodFeedback() {
                     <p className="text-[12.5px] font-medium text-heading/55">{info.special ? "Not served today." : "No menu has been published for this meal."}</p>
                   </div>
                 ) : (
-                  <ul className="flex flex-col gap-1.5">
+                  <ul data-rows className="flex flex-col gap-1.5">
                     {info.names.map((name) => (
                       <li key={name} className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-[13px] font-semibold text-heading">
                         {name}
@@ -243,7 +244,7 @@ export function StudentFoodFeedback() {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </>
+    </DashboardReveal>
   );
 }
 
@@ -266,7 +267,7 @@ function HistoryList({ entries, today, onView }: { entries: FoodFeedback[]; toda
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {entries.map((f) => (
               <tr key={f.id} className="group">
                 <td className={cn(CELL, "rounded-l-2xl border-l")}>
@@ -299,7 +300,7 @@ function HistoryList({ entries, today, onView }: { entries: FoodFeedback[]; toda
         </table>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {entries.map((f) => (
           <li key={f.id} className="sa-student-action-btn flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5 backdrop-blur-md">
             <div className="flex flex-wrap items-center justify-between gap-2">

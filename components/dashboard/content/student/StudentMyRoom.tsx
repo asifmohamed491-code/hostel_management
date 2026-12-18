@@ -16,6 +16,7 @@ import {
   UserCheck,
 } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RoommatesCard } from "@/components/dashboard/content/student/my-room/RoommatesCard";
 import { useMyRoom } from "@/hooks/useMyRoom";
@@ -92,7 +93,7 @@ export function StudentMyRoom() {
     : [];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={!loading} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">My Room</h1>
         <p className="mt-1 text-[13px] font-medium text-heading/55">
@@ -146,7 +147,7 @@ export function StudentMyRoom() {
             </Notice>
           )}
 
-          <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 2xl:grid-cols-6">
+          <div data-reveal-group className="grid grid-cols-2 gap-3.5 md:grid-cols-3 2xl:grid-cols-6">
             {overview.map(({ label, value, Icon }) => (
               <div
                 key={label}
@@ -214,6 +215,6 @@ export function StudentMyRoom() {
           <RoommatesCard roommates={assignment.roommates} />
         </>
       )}
-    </div>
+    </DashboardReveal>
   );
 }

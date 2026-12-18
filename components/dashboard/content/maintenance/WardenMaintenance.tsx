@@ -15,7 +15,7 @@ import {
   WardenReportToast as Toast,
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { useMaintenanceBlocks, useWardenMaintenance } from "@/hooks/useMaintenance";
 import { FINAL_STATUSES, HOSTEL_WIDE, OPEN_STATUSES } from "@/lib/maintenance";
 
@@ -73,7 +73,7 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
   const poolSize = cards[0]!.value;
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader
         home="/dashboard/warden"
         title={open ? "Open Requests" : "Maintenance History"}
@@ -106,7 +106,7 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
       >
         <RequestFilters filters={filters} onChange={changeFilters} blocks={blocks} statuses={open ? OPEN_STATUSES : FINAL_STATUSES} variant={variant} />
         <div aria-live="polite">
-        <WardenSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready} className={ready ? "" : "opacity-60 transition-opacity"}>
+        <DashboardSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready} className={ready ? "" : "opacity-60 transition-opacity"}>
           {poolSize === 0 ? (
             <p className="py-10 text-center text-[13px] font-medium text-heading/50">{open ? "No open maintenance requests." : "No closed requests yet."}</p>
           ) : data.requests.length === 0 ? (
@@ -114,7 +114,7 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
           ) : (
             <RequestList requests={data.requests} variant={variant} onView={setViewing} />
           )}
-        </WardenSwap>
+        </DashboardSwap>
         </div>
         {data.totalPages > 1 && (
           <div className="flex items-center justify-center gap-2">
@@ -146,6 +146,6 @@ export function WardenMaintenance({ variant }: { variant: "open" | "history" }) 
         />
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

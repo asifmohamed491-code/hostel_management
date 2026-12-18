@@ -1,13 +1,15 @@
-// WardenMotion.tsx
+// DashboardMotion.tsx
 //
-// The single animation system for every Warden page.
+// The single animation system for every dashboard page (Warden, Student, Super Admin).
 //
-//   <WardenReveal>  Wraps a page's LOADED content. Render the skeleton until the
-//                   data has arrived and this afterwards: the animation starts
-//                   when it mounts, so it can never run before the data is there.
-//                   Each section then plays once, when it is scrolled into view.
-//   <WardenSwap>    Replays a short transition when its content is replaced
-//                   (next page, filter, date), again only once the data is ready.
+//   <DashboardReveal>  Wraps a page. Nothing animates until `ready` (the page's data
+//                      has arrived); pages that render only after their data can
+//                      leave it out. Each section then plays once, when it is
+//                      scrolled into view. Sections that were already on screen
+//                      while loading (a page header, say) are not hidden again:
+//                      only their numbers, rows and charts play.
+//   <DashboardSwap>    Replays a short transition when its content is replaced
+//                      (next page, filter, date), again only once the data is ready.
 //
 // Markup hooks (inert outside these two components, so shared components that
 // carry them look the same as before on the Student and Super Admin pages):
@@ -98,6 +100,13 @@ function playInner(root: Element, delay = 0, onLater?: (rows: HTMLElement[]) => 
       continue;
     }
     const tops = rows.map((row) => row.getBoundingClientRect().top);
+    // A list with its own scroll box clips its lower rows, so the page scroll
+    // never brings them into view: play the rows it shows, leave the rest as is.
+    if (group.scrollHeight > group.clientHeight + 1) {
+      const bottom = Math.min(fold, group.getBoundingClientRect().bottom);
+      playRows(rows.filter((_, i) => tops[i]! < bottom), delay + 0.1);
+      continue;
+    }
     playRows(rows.filter((_, i) => tops[i]! < fold), delay + 0.1);
     onLater(rows.filter((_, i) => tops[i]! >= fold));
   }
@@ -167,16 +176,43 @@ function collectSections(root: Element): HTMLElement[] {
   );
 }
 
-export function WardenReveal({ className, children }: { className?: string; children: ReactNode }) {
+export function DashboardReveal({
+  ready = true,
+  className,
+  children,
+}: {
+  ready?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  // Sections already on screen while the data was loading.
+  const shownWhileLoading = useRef<Set<Element>>(new Set());
 
   useGSAP(
     (_context, contextSafe) => {
       const root = ref.current;
-      if (!root || !contextSafe || prefersReducedMotion()) return;
+      if (!root || !contextSafe) return;
+      if (!ready) {
+        shownWhileLoading.current = new Set(collectSections(root));
+        return;
+      }
+      if (prefersReducedMotion()) return;
 
       const sections = collectSections(root);
-      gsap.set(sections, { opacity: 0, y: 22, ...DURING });
+      const fold = getDashboardScrollContainer()?.getBoundingClientRect().bottom ?? window.innerHeight;
+      // Already visible and on screen: keep it in place, play only what is inside.
+      const settled = new Set(
+        sections.filter((s) => shownWhileLoading.current.has(s) && s.getBoundingClientRect().top < fold)
+      );
+      const hidden = sections.filter((s) => !settled.has(s));
+      if (hidden.length) gsap.set(hidden, { opacity: 0, y: 22, ...DURING });
+
+      const laterRows = (rows: HTMLElement[]) => {
+        if (!rows.length) return;
+        gsap.set(rows, { opacity: 0, ...DURING });
+        rows.forEach((row) => observer.observe(row));
+      };
 
       const reveal = contextSafe((entries: IntersectionObserverEntry[]) => {
         const visible = entries.filter((e) => e.isIntersecting).map((e) => e.target as HTMLElement);
@@ -186,19 +222,17 @@ export function WardenReveal({ className, children }: { className?: string; chil
         const arrived = sections.filter((section) => visible.includes(section));
         arrived.forEach((section, i) => {
           const delay = Math.min(i * 0.06, 0.5);
-          gsap.to(section, {
-            opacity: 1,
-            y: 0,
-            duration: 0.55,
-            ease: "power3.out",
-            delay,
-            clearProps: CLEAR,
-          });
-          playInner(section, delay, (rows) => {
-            if (!rows.length) return;
-            gsap.set(rows, { opacity: 0, ...DURING });
-            rows.forEach((row) => observer.observe(row));
-          });
+          if (!settled.has(section)) {
+            gsap.to(section, {
+              opacity: 1,
+              y: 0,
+              duration: 0.55,
+              ease: "power3.out",
+              delay,
+              clearProps: CLEAR,
+            });
+          }
+          playInner(section, delay, laterRows);
         });
       });
 
@@ -209,22 +243,25 @@ export function WardenReveal({ className, children }: { className?: string; chil
       sections.forEach((section) => observer.observe(section));
       return () => observer.disconnect();
     },
-    { scope: ref }
+    { scope: ref, dependencies: [ready] }
   );
 
   return (
-    <div ref={ref} className={cn("warden-motion", className)}>
+    <div ref={ref} className={cn("dash-motion", className)}>
       {children}
     </div>
   );
 }
 
-export function WardenSwap({
+export function DashboardSwap({
   id,
   ready = true,
+  group = false,
   className,
   children,
 }: {
+  /** Reveal each child separately in the surrounding DashboardReveal. */
+  group?: boolean;
   /** Identifies what is shown, e.g. page and filters. Background refreshes must not change it. */
   id: string;
   /** False while the content for `id` is still loading. */
@@ -234,18 +271,20 @@ export function WardenSwap({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
+  const readyOnMount = useRef(ready);
 
   useGSAP(
     () => {
       if (!ready || !ref.current || shown.current === id) return;
       const first = shown.current === null;
       shown.current = id;
-      // The first appearance belongs to the surrounding WardenReveal.
-      if (first || prefersReducedMotion()) return;
+      // Content present from the start is revealed by the surrounding DashboardReveal;
+      // content that arrives later (its own fetch) plays here.
+      if ((first && readyOnMount.current) || prefersReducedMotion()) return;
       gsap.set(ref.current, DURING);
       gsap.fromTo(
         ref.current,
-        { opacity: 0.3, y: 8 },
+        { opacity: first ? 0 : 0.3, y: 8 },
         { opacity: 1, y: 0, duration: 0.35, ease: "power2.out", overwrite: true, clearProps: CLEAR }
       );
       playInner(ref.current);
@@ -254,7 +293,7 @@ export function WardenSwap({
   );
 
   return (
-    <div ref={ref} className={className}>
+    <div ref={ref} data-reveal-group={group || undefined} className={className}>
       {children}
     </div>
   );

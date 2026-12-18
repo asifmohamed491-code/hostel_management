@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ChevronRight, SlidersHorizontal } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { NotificationSection } from "@/components/dashboard/content/super-admin/settings/NotificationSection";
 import { PasswordSection } from "@/components/dashboard/content/super-admin/settings/PasswordSection";
@@ -58,7 +59,7 @@ export function SuperAdminSettings() {
   const dismissToast = useCallback(() => setToast(null), []);
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={data !== null || error !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Settings</h1>
         <p className="mt-1 text-[13px] font-medium text-heading/55">Manage your account and notifications.</p>
@@ -94,7 +95,7 @@ export function SuperAdminSettings() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:gap-5">
+        <div data-reveal-group className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:gap-5">
           <ProfileSection profile={data.profile} notify={notify} />
           <PasswordSection notify={notify} />
           <NotificationSection initial={data.notifications} notify={notify} />
@@ -112,6 +113,6 @@ export function SuperAdminSettings() {
         </div>
       )}
       <Toast toast={toast} onDismiss={dismissToast} />
-    </div>
+    </DashboardReveal>
   );
 }

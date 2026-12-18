@@ -2,16 +2,12 @@
 
 // StudentSummaryRow.tsx
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
-import {
-  gsap,
-  useGSAP,
-  prefersReducedMotion,
-} from "@/lib/gsap-plugins";
 
+import { DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RadialProgress } from "@/components/dashboard/content/RadialProgress";
 
@@ -187,8 +183,6 @@ const FOOD_STATUS_ICON: Record<
 };
 
 function TodaysFoodCard() {
-  const cardRef = useRef<HTMLElement>(null);
-
   // The same global menu as the Food Menu page; status follows India time.
   const today = todayKey();
   const { data, ready, error, reload } = useFoodMenu(today, today);
@@ -213,66 +207,8 @@ function TodaysFoodCard() {
           };
         });
 
-  useGSAP(
-    () => {
-      const card = cardRef.current;
-
-      if (!card) {
-        return;
-      }
-
-      const foodItems =
-        card.querySelectorAll<HTMLElement>(".food-item");
-
-      if (foodItems.length === 0) {
-        return;
-      }
-
-      if (prefersReducedMotion()) {
-        gsap.set(foodItems, {
-          opacity: 1,
-          x: 0,
-          scale: 1,
-        });
-
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      gsap.fromTo(
-        foodItems,
-        {
-          opacity: 0,
-          x: -25,
-          scale: 0.95,
-        },
-        {
-          opacity: 1,
-          x: 0,
-          scale: 1,
-          duration: 0.5,
-          stagger: 0.1,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: card,
-            scroller: scrollerEl,
-            start: "top 90%",
-            once: true,
-          },
-        }
-      );
-    },
-    {
-      scope: cardRef,
-      dependencies: [meals.length],
-    }
-  );
-
   return (
     <DashboardCard
-      ref={cardRef}
       title="Today's Food"
       className="sa-dashboard-card sa-dashboard-card--lilac flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col gap-0 px-[19px] pb-4 pt-2"
@@ -287,6 +223,8 @@ function TodaysFoodCard() {
           )}
         </p>
       )}
+      <DashboardSwap id={today} ready={meals.length > 0}>
+      <div data-rows className="flex flex-col">
       {meals.map((item, index) => {
         const Icon = FOOD_STATUS_ICON[item.status];
         const isLast =
@@ -295,7 +233,7 @@ function TodaysFoodCard() {
         return (
           <div
             key={item.id}
-            className="food-item relative flex gap-3 pb-4 last:pb-0"
+            className="relative flex gap-3 pb-4 last:pb-0"
           >
             <div className="flex flex-col items-center">
               <Icon
@@ -326,6 +264,8 @@ function TodaysFoodCard() {
           </div>
         );
       })}
+      </div>
+      </DashboardSwap>
     </DashboardCard>
   );
 }
@@ -336,102 +276,19 @@ function TodaysFoodCard() {
 
 function MaintenanceRequestsCard() {
   const router = useRouter();
-  const cardRef = useRef<HTMLElement>(null);
-  const openRef = useRef<HTMLSpanElement>(null);
-  const resolvedRef = useRef<HTMLSpanElement>(null);
-  const settled = useRef(false);
 
   // The signed-in student's OWN request counts, from the API (MongoDB).
   const { data } = useStudentMaintenance();
   const ready = Boolean(data);
   const counts = { open: data?.summary.open ?? 0, resolved: data?.summary.resolved ?? 0 };
 
-  // After the count-up has finished, later changes are written straight in.
-  useEffect(() => {
-    if (!ready || !settled.current) return;
-    if (openRef.current) openRef.current.textContent = String(counts.open);
-    if (resolvedRef.current) resolvedRef.current.textContent = String(counts.resolved);
-  }, [ready, counts.open, counts.resolved]);
-
-  useGSAP(
-    () => {
-      const card = cardRef.current;
-      const open = openRef.current;
-      const resolved = resolvedRef.current;
-
-      if (!card || !open || !resolved || !ready) {
-        return;
-      }
-
-      if (prefersReducedMotion()) {
-        open.textContent = String(counts.open);
-        resolved.textContent = String(counts.resolved);
-        settled.current = true;
-
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      const timeline = gsap.timeline({
-        scrollTrigger: {
-          trigger: card,
-          scroller: scrollerEl,
-          start: "top 90%",
-          once: true,
-        },
-      });
-
-      const openValue = { value: 0 };
-      const resolvedValue = { value: 0 };
-
-      timeline
-        .to(
-          openValue,
-          {
-            value: counts.open,
-            duration: 0.9,
-            ease: "power2.out",
-            onUpdate: () => {
-              open.textContent = String(
-                Math.round(openValue.value)
-              );
-            },
-          },
-          0.1
-        )
-        .to(
-          resolvedValue,
-          {
-            value: counts.resolved,
-            onComplete: () => {
-              settled.current = true;
-            },
-            duration: 0.9,
-            ease: "power2.out",
-            onUpdate: () => {
-              resolved.textContent = String(
-                Math.round(resolvedValue.value)
-              );
-            },
-          },
-          0.2
-        );
-    },
-    {
-      scope: cardRef,
-      dependencies: [ready],
-    }
-  );
-
   return (
     <DashboardCard
-      ref={cardRef}
       title="Maintenance Requests"
       className="sa-dashboard-card sa-dashboard-card--mist flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col justify-between gap-4 px-[19px] pb-5 pt-3"
     >
+      <DashboardSwap id="maintenance" ready={ready}>
       <Link href="/dashboard/student/maintenance" aria-label="View my maintenance requests" className="block">
       <dl className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
@@ -440,7 +297,7 @@ function MaintenanceRequestsCard() {
           </dt>
 
           <dd className="text-[17px] font-bold text-heading">
-            <span ref={openRef}>
+            <span data-count>
               {ready ? counts.open : "-"}
             </span>
           </dd>
@@ -452,13 +309,14 @@ function MaintenanceRequestsCard() {
           </dt>
 
           <dd className="text-[17px] font-bold text-heading">
-            <span ref={resolvedRef}>
+            <span data-count>
               {ready ? counts.resolved : "-"}
             </span>
           </dd>
         </div>
       </dl>
       </Link>
+      </DashboardSwap>
 
       <button
         type="button"
@@ -477,7 +335,7 @@ function MaintenanceRequestsCard() {
 
 export function StudentSummaryRow() {
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4.5">
+    <div data-reveal-group className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4.5">
       <MyRoomCard />
       <AttendanceCard />
       <TodaysFoodCard />

@@ -16,7 +16,6 @@ import {
   UtensilsCrossed,
   Wrench,
 } from "lucide-react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RadialProgress } from "@/components/dashboard/content/RadialProgress";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
@@ -28,7 +27,6 @@ import {
 } from "@/lib/student-dashboard-mock";
 
 function AttendanceOverviewCard() {
-  const cardRef = useRef<HTMLElement>(null);
   const { attendance } = useStudentDashboard();
 
   const breakdown = [
@@ -37,50 +35,8 @@ function AttendanceOverviewCard() {
   ];
   const maxValue = Math.max(attendance.present, attendance.absent, 1);
 
-  useGSAP(
-    () => {
-      const bars = cardRef.current
-        ? gsap.utils.toArray<HTMLElement>(".mini-bar-fill", cardRef.current)
-        : [];
-      if (!bars.length) return;
-
-      if (prefersReducedMotion()) {
-        bars.forEach((bar, index) => {
-          const item = breakdown[index];
-          bar.style.height = `${Math.max(((item?.value ?? 0) / maxValue) * 100, 8)}%`;
-        });
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      gsap.fromTo(
-        bars,
-        { height: "0%" },
-        {
-          height: (index) => {
-            const item = breakdown[index];
-            return `${Math.max(((item?.value ?? 0) / maxValue) * 100, 8)}%`;
-          },
-          duration: 1.2,
-          stagger: 0.1,
-          ease: "back.out(1.2)",
-          scrollTrigger: {
-            trigger: cardRef.current,
-            scroller: scrollerEl,
-            start: "top 90%",
-            once: true,
-          },
-        }
-      );
-    },
-    { scope: cardRef, dependencies: [attendance.present, attendance.absent] }
-  );
-
   return (
     <DashboardCard
-      ref={cardRef}
       title="Attendance Overview"
       className="sa-dashboard-card sa-dashboard-card--violet flex h-full flex-col"
       bodyClassName="sa-chart-body flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-5 pt-2"
@@ -97,8 +53,9 @@ function AttendanceOverviewCard() {
           {breakdown.map((item) => (
             <div key={item.label} className="flex h-full w-4 items-end rounded-full bg-heading/5 p-0.5">
               <div
-                className="mini-bar-fill w-full rounded-full"
-                style={{ backgroundColor: item.color }}
+                data-bar-y
+                className="w-full rounded-full transition-[height] duration-500"
+                style={{ backgroundColor: item.color, height: `${Math.max((item.value / maxValue) * 100, 8)}%` }}
               />
             </div>
           ))}
@@ -124,50 +81,10 @@ function AttendanceOverviewCard() {
 }
 
 function MyRoomDetailsCard() {
-  const cardRef = useRef<HTMLElement>(null);
   const { room } = useStudentDashboard();
-
-  useGSAP(
-    () => {
-      const roommates = cardRef.current
-        ? gsap.utils.toArray<HTMLElement>(".roommate-item", cardRef.current)
-        : [];
-
-      if (!roommates.length) return;
-
-      if (prefersReducedMotion()) {
-        gsap.set(roommates, { opacity: 1, x: 0, scale: 1 });
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      gsap.fromTo(
-        roommates,
-        { opacity: 0, x: -25, scale: 0.95 },
-        {
-          opacity: 1,
-          x: 0,
-          scale: 1,
-          duration: 0.5,
-          stagger: 0.1,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: cardRef.current,
-            scroller: scrollerEl,
-            start: "top 90%",
-            once: true,
-          },
-        }
-      );
-    },
-    { scope: cardRef, dependencies: [room.roommates] }
-  );
 
   return (
     <DashboardCard
-      ref={cardRef}
       title="My Room Details"
       className="sa-dashboard-card sa-dashboard-card--pearl flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col gap-3 px-[19px] pb-4 pt-2"
@@ -188,9 +105,9 @@ function MyRoomDetailsCard() {
             No roommates assigned
           </p>
         ) : (
-          <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[140px] pr-1">
+          <div data-rows className="flex flex-col gap-1.5 overflow-y-auto max-h-[140px] pr-1">
             {room.roommates.map((mate) => (
-              <div key={mate.id} className="roommate-item flex items-center gap-2.5 rounded-xl p-1.5">
+              <div key={mate.id} className="flex items-center gap-2.5 rounded-xl p-1.5">
                 <InitialsAvatar initials={mate.initials} size={30} />
                 <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-heading">
                   {mate.name}
@@ -211,7 +128,6 @@ const NOTIFICATION_ICON = {
 } as const;
 
 function RecentNotificationsCard() {
-  const cardRef = useRef<HTMLElement>(null);
   const { notifications } = useStudentDashboard();
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -226,47 +142,8 @@ function RecentNotificationsCard() {
     }, 1000);
   };
 
-  useGSAP(
-    () => {
-      const notificationItems = cardRef.current
-        ? gsap.utils.toArray<HTMLElement>(".notification-item", cardRef.current)
-        : [];
-
-      if (!notificationItems.length) return;
-
-      if (prefersReducedMotion()) {
-        gsap.set(notificationItems, { opacity: 1, x: 0, scale: 1 });
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      gsap.fromTo(
-        notificationItems,
-        { opacity: 0, x: -25, scale: 0.95 },
-        {
-          opacity: 1,
-          x: 0,
-          scale: 1,
-          duration: 0.5,
-          stagger: 0.08,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: cardRef.current,
-            scroller: scrollerEl,
-            start: "top 90%",
-            once: true,
-          },
-        }
-      );
-    },
-    { scope: cardRef, dependencies: [notifications] }
-  );
-
   return (
     <DashboardCard
-      ref={cardRef}
       title="Recent Notifications"
       className="sa-dashboard-card sa-dashboard-card--mist flex h-full flex-col overflow-hidden"
       bodyClassName="flex flex-1 flex-col overflow-hidden px-[19px] pb-3 pt-2"
@@ -277,6 +154,7 @@ function RecentNotificationsCard() {
         </p>
       ) : (
         <div
+          data-rows
           onScroll={handleScroll}
           className={cn(
             "flex flex-1 flex-col gap-1 overflow-y-auto max-h-[220px] pr-1.5 oasys-scrollbar-autohide",
@@ -289,7 +167,7 @@ function RecentNotificationsCard() {
               <div
                 key={note.id}
                 className={
-                  "notification-item flex items-start gap-2.5 py-2.5" +
+                  "flex items-start gap-2.5 py-2.5" +
                   (index !== notifications.length - 1 ? " border-b border-heading/5" : "")
                 }
               >
@@ -321,37 +199,7 @@ const QUICK_ACTION_ICONS: Record<StudentQuickAction["icon"], typeof Home> = {
 };
 
 function StudentQuickActionsCard() {
-  const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-
-  useGSAP(
-    () => {
-      if (prefersReducedMotion()) {
-        gsap.set(".quick-action-btn", { opacity: 1, y: 0, scale: 1 });
-        return;
-      }
-
-      gsap.fromTo(
-        ".quick-action-btn",
-        { opacity: 0, y: 20, scale: 0.9 },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: "back.out(1.4)",
-          scrollTrigger: {
-            trigger: containerRef.current,
-            scroller: document.getElementById("dashboard-scroll-container") || undefined,
-            start: "top 90%",
-            once: true,
-          },
-        }
-      );
-    },
-    { scope: containerRef }
-  );
 
   const handleQuickAction = (actionId: string) => {
     if (actionId === "maintenance") {
@@ -381,7 +229,7 @@ function StudentQuickActionsCard() {
       className="sa-dashboard-card sa-dashboard-card--lilac flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col px-3 pb-3 pt-1.5"
     >
-      <div ref={containerRef} className="grid grid-cols-2 gap-2">
+      <div data-rows className="grid grid-cols-2 gap-2">
         {STUDENT_QUICK_ACTIONS.map((action) => {
           const Icon = QUICK_ACTION_ICONS[action.icon];
           return (
@@ -390,7 +238,7 @@ function StudentQuickActionsCard() {
               type="button"
               onClick={() => handleQuickAction(action.id)}
               className={
-                "quick-action-btn sa-student-action-btn group relative flex flex-col items-center justify-center gap-1 rounded-xl " +
+                "sa-student-action-btn group relative flex flex-col items-center justify-center gap-1 rounded-xl " +
                 "border border-slate-200/80 bg-white/80 px-2 py-2 text-center backdrop-blur-md " +
                 "shadow-2xs transition-all duration-200 ease-out " +
                 "hover:-translate-y-0.5 hover:border-primary/40 hover:bg-white " +
@@ -414,7 +262,7 @@ function StudentQuickActionsCard() {
 
 export function StudentBottomRow() {
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4.5">
+    <div data-reveal-group className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4 xl:gap-4.5">
       <AttendanceOverviewCard />
       <MyRoomDetailsCard />
       <RecentNotificationsCard />

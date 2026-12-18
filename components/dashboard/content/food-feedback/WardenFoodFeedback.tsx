@@ -17,7 +17,7 @@ import {
   PageHeader,
   PreviewNotice,
 } from "@/components/dashboard/content/food-feedback/FeedbackParts";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { BarChart } from "@/components/dashboard/content/reports/ReportCharts";
 import {
   WardenReportToast as Toast,
@@ -81,7 +81,7 @@ export function WardenFoodFeedback() {
   }
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Review and respond to meal feedback from every hostel block." date={todayKey()} />
       <PreviewNotice
         switcher={switcher}
@@ -176,9 +176,9 @@ export function WardenFoodFeedback() {
               </button>
             </div>
           ) : (
-            <WardenSwap id={`${current}|${JSON.stringify(filters)}`}>
+            <DashboardSwap id={`${current}|${JSON.stringify(filters)}`}>
               <WardenFeedbackList entries={shown} onView={setViewing} />
-            </WardenSwap>
+            </DashboardSwap>
           )}
         </div>
         {totalPages > 1 && (
@@ -211,6 +211,6 @@ export function WardenFoodFeedback() {
         />
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

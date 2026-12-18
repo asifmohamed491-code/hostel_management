@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { AttendanceDetailsModal } from "@/components/dashboard/content/super-admin/attendance/AttendanceDetailsModal";
 import { AttendanceList } from "@/components/dashboard/content/super-admin/attendance/AttendanceList";
@@ -254,7 +255,7 @@ export function SuperAdminAttendance() {
   const activeSessionId = sessionSel ?? session?.id ?? "";
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={data !== null || error !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">View Attendance</h1>
         <p className="mt-1 text-[13px] font-medium text-heading/55">Monitor attendance sessions and student check-ins.</p>
@@ -268,7 +269,7 @@ export function SuperAdminAttendance() {
       </div>
 
       {/* Summary cards (selected session) */}
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-5 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-5 xl:gap-4">
         {cards.map(({ id, label, value, caption, Icon }) => (
           <div key={id} className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] sa-dashboard-card sa-dashboard-card--stat border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] transition-all duration-300 ease-out hover:-translate-y-1 hover:border-white hover:shadow-xl xl:p-5 ${id === "percent" ? "col-span-2 xl:col-span-1" : ""}`}>
             <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-primary/10 blur-xl transition-all duration-500 group-hover:scale-150 group-hover:bg-primary/15" />
@@ -276,7 +277,7 @@ export function SuperAdminAttendance() {
               <p className="text-[11px] font-semibold uppercase tracking-wide text-heading/45 xl:text-[11.5px]">{label}</p>
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
             </div>
-            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
+            <p data-count className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
             <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -401,6 +402,6 @@ export function SuperAdminAttendance() {
       )}
 
       {selected && <AttendanceDetailsModal row={selected} session={session} onClose={() => setSelected(null)} />}
-    </div>
+    </DashboardReveal>
   );
 }

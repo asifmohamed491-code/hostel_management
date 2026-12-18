@@ -21,7 +21,7 @@ export function DashboardSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading dashboard data"
-      className="warden-motion flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5"
+      className="dash-motion flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5"
     >
       {/* ── ROW 1: Welcome & Today's Attendance ── */}
       <div className="xl:h-[232px] xl:shrink-0">

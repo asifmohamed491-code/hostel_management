@@ -13,7 +13,7 @@ import {
 
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
-import { WardenReveal } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ROLE_LABELS, getInitials } from "@/lib/user-display";
 import {
@@ -52,7 +52,7 @@ export function WardenAccountDetails() {
   const department = user?.department?.trim() || NOT_AVAILABLE;
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <AccountDetailsPageHeader dashboardHref="/dashboard/warden" />
 
       <ProfileSummaryCard
@@ -112,6 +112,6 @@ export function WardenAccountDetails() {
         {/* Account Security (Matched Full Height with Hostel Info) */}
         <AccountSecurityCard icon={<ShieldCheck className="h-[18px] w-[18px]" />} />
       </div>
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

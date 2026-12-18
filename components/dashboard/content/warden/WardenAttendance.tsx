@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { WardenAttendanceStatsProvider, useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
 import { ListSkeleton, LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import { WardenAttendanceCard } from "./WardenAttendanceCard";
-import { WardenReveal } from "./WardenMotion";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 
 function AttendanceContent() {
   const router = useRouter();
@@ -24,7 +24,7 @@ function AttendanceContent() {
   }
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Back nav */}
       <button
         type="button"
@@ -49,7 +49,7 @@ function AttendanceContent() {
       <div className="pb-4">
         <WardenAttendanceCard />
       </div>
-    </WardenReveal>
+    </DashboardReveal>
   );
 }
 

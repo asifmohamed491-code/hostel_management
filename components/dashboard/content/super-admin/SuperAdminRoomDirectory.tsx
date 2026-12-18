@@ -20,6 +20,7 @@ import {
   UserX,
 } from "lucide-react";
 
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RoomDeleteModal } from "@/components/dashboard/content/super-admin/rooms/RoomDeleteModal";
 import { RoomDirectoryList, type RoomAction } from "@/components/dashboard/content/super-admin/rooms/RoomDirectoryList";
@@ -227,7 +228,7 @@ export function SuperAdminRoomDirectory() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={ready || failed} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Rooms</h1>
@@ -252,7 +253,7 @@ export function SuperAdminRoomDirectory() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
         {summaryCards.map(({ label, value, caption, Icon }) => (
           <div
             key={label}
@@ -265,7 +266,7 @@ export function SuperAdminRoomDirectory() {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
+            <p data-count className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
             <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -363,11 +364,13 @@ export function SuperAdminRoomDirectory() {
               />
             ) : (
               <>
+                <DashboardSwap id={`${page}|${search}|${JSON.stringify(filters)}`} ready={!isFetching}>
                 <RoomDirectoryList
                   rooms={data.rooms}
                   startIndex={startOffset + 1}
                   onAction={(type, room) => setModal({ type, room })}
                 />
+                </DashboardSwap>
                 <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
                   <p className="text-[12.5px] font-medium text-heading/50">
                     Showing {startOffset + 1}–{startOffset + data.rooms.length} of {total}
@@ -424,6 +427,6 @@ export function SuperAdminRoomDirectory() {
         <RoomDeleteModal room={modal.room} onClose={closeModal} onConfirm={() => deleteRoom(modal.room)} />
       )}
       <Toast toast={toast} onDismiss={dismissToast} />
-    </div>
+    </DashboardReveal>
   );
 }

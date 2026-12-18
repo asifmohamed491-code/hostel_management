@@ -87,7 +87,7 @@ export function WardenReportList({ wardens, startIndex, onView, onEdit }: Warden
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {wardens.map((w, i) => (
               <tr key={w.id} className="group">
                 <td className={`${CELL} w-14 rounded-l-2xl border-l tabular-nums text-heading/60`}>{startIndex + i}</td>
@@ -115,7 +115,7 @@ export function WardenReportList({ wardens, startIndex, onView, onEdit }: Warden
       </div>
 
       {/* Cards (below xl) */}
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {wardens.map((w, i) => (
           <li
             key={w.id}

@@ -23,7 +23,7 @@ import {
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { fetchRule, useWardenRules, type Failure } from "@/hooks/useRules";
 import { cn } from "@/lib/cn";
 import { categoryLabel, formatUpdated, type Rule } from "@/lib/rules";
@@ -145,7 +145,7 @@ export function WardenRules() {
   ];
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Create and manage the hostel rules shown to all students.">
         <button type="button" className={`${PRIMARY} mt-3 sm:hidden`} onClick={() => setDialog({ type: "form" })}>
           <Plus className="h-4 w-4" />
@@ -206,7 +206,7 @@ export function WardenRules() {
         </div>
 
         <div aria-live="polite">
-        <WardenSwap id={`${data.page}|${search}|${filters.category}|${filters.status}`} ready={ready} className={ready ? "" : "opacity-60 transition-opacity"}>
+        <DashboardSwap id={`${data.page}|${search}|${filters.category}|${filters.status}`} ready={ready} className={ready ? "" : "opacity-60 transition-opacity"}>
           {summary.total === 0 ? (
             <p className="py-10 text-center text-[13px] font-medium text-heading/50">No rules yet. Use Add Rule to create the first one.</p>
           ) : rules.length === 0 ? (
@@ -263,7 +263,7 @@ export function WardenRules() {
               })}
             </ul>
           )}
-        </WardenSwap>
+        </DashboardSwap>
         </div>
 
         {data.totalPages > 1 && (
@@ -322,6 +322,6 @@ export function WardenRules() {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </WardenReveal>
+    </DashboardReveal>
   );
 }
