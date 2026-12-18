@@ -17,7 +17,7 @@ import {
   IdentityProblem,
   PRIMARY,
   PageHeader,
-  PreviewNotice,
+  FeedbackLoadError,
   RatingStars,
   SampleTag,
   StatusBadge,
@@ -53,19 +53,16 @@ type Dialog = { type: "form"; meal: MealId } | { type: "view"; id: string } | nu
 
 export function StudentFoodFeedback() {
   const today = todayKey();
-  const { identity, loading, switcher } = useStudentIdentity();
-  const { ready, entries, actions } = useFoodFeedback();
+  const { identity, loading } = useStudentIdentity();
+  const { ready, entries, error, actions } = useFoodFeedback();
   const { data, ready: menuReady, error: menuError, reload } = useFoodMenu(today, today);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const dismiss = useCallback(() => setToast(null), []);
   const notify = (type: "success" | "error", message: string) => setToast({ id: Date.now(), type, message });
 
-  // A Student only ever gets their own entries; everything below is built from this list.
-  const mine = useMemo(
-    () => (identity ? sortFeedback(entries.filter((e) => e.student.key === identity.key)) : []),
-    [entries, identity]
-  );
+  // The API only ever returns this Student's own entries.
+  const mine = useMemo(() => sortFeedback(entries), [entries]);
 
   const shell = (children: React.ReactNode) => <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">{children}</div>;
   if (!ready || loading) return shell(<FeedbackSkeleton />);
@@ -88,8 +85,7 @@ export function StudentFoodFeedback() {
   async function save(meal: MealId, ratings: Ratings, comment: string): Promise<string | null> {
     if (!identity) return "Your account could not be identified.";
     const info = mealInfo(meal);
-    const result = actions.submit({
-      student: identity,
+    const result = await actions.submit({
       meal,
       date: today,
       ratings,
@@ -115,14 +111,7 @@ export function StudentFoodFeedback() {
   return (
     <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/student" subtitle="Rate your hostel meals and see what the warden says." date={today} />
-      <PreviewNotice
-        switcher={switcher}
-        onReset={() => {
-          actions.reset();
-          setDialog(null);
-          notify("success", "Preview data was reset to the sample entries.");
-        }}
-      />
+      {error && <FeedbackLoadError message={error} onRetry={() => void actions.refresh()} />}
       {menuError && <MenuError message={menuError} onRetry={reload} />}
 
       <h2 className="text-[16px] font-semibold text-heading">Today&apos;s Meals</h2>

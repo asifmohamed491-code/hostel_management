@@ -11,7 +11,7 @@
 // 3. Silent 15-second background refresh without screen flicker
 "use client";
 
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, Building2, DoorOpen, RefreshCw, ShieldCheck } from "lucide-react";
 import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { WelcomeCard } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { SuperAdminStatCardsRow } from "@/components/dashboard/content/super-admin/SuperAdminStatCardsRow";
@@ -24,9 +24,22 @@ import {
 } from "@/hooks/useSuperAdminDashboard";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
+const todayIst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+function adminHighlights(stats: ReturnType<typeof useSuperAdminDashboard>["stats"]) {
+  if (!stats) return [];
+  const today = stats.attendanceAnalytics.find((point) => point.date === todayIst());
+  const attended = today ? Math.min(100, today.present + today.late) : 0;
+  return [
+    { label: "Students", value: String(stats.studentOverview.total), hint: `${stats.studentOverview.allocated} with rooms` },
+    { label: "Occupancy", value: `${stats.hostelOccupancy.occupancyPct}%`, progress: stats.hostelOccupancy.occupancyPct },
+    { label: "Attendance", value: `${attended}%`, progress: attended },
+  ];
+}
+
 function SuperAdminDashboardContent() {
   const { user, loading: userLoading } = useCurrentUser();
-  const { isDashboardReady, error, refetch } = useSuperAdminDashboard();
+  const { stats, isDashboardReady, error, refetch } = useSuperAdminDashboard();
 
   const firstName = user?.fullName?.trim().split(/\s+/)[0];
   const displayName = userLoading || !firstName ? "Admin" : firstName;
@@ -66,9 +79,15 @@ function SuperAdminDashboardContent() {
   return (
     <DashboardReveal className="flex w-full flex-col gap-5 pb-2 pt-4 xl:gap-6 xl:pt-5">
       <WelcomeCard
-        greeting="Welcome back,"
-        name={`${displayName}`}
-        description="Here's your hostel system overview for today."
+        name={displayName}
+        role="Super Admin"
+        description="Here's your hostel system overview for today — students, rooms, wardens and attendance at a glance."
+        chips={[
+          { icon: Building2, label: `${stats?.hostelBlocks.length ?? 0} hostel blocks` },
+          { icon: DoorOpen, label: `${stats?.hostelOccupancy.totalRooms ?? 0} rooms` },
+          { icon: ShieldCheck, label: `${stats?.wardenOverview.total ?? 0} ${stats?.wardenOverview.total === 1 ? "warden" : "wardens"} on duty` },
+        ]}
+        highlights={adminHighlights(stats)}
       />
 
       <SuperAdminStatCardsRow />

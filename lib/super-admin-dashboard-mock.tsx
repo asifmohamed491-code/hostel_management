@@ -128,6 +128,8 @@ export interface AttendanceAnalyticsPoint {
   present: number;
   late: number;
   absent: number;
+  /** YYYY-MM-DD (IST); sent by the stats API. */
+  date?: string;
 }
 
 export const ATTENDANCE_ANALYTICS: AttendanceAnalyticsPoint[] = [

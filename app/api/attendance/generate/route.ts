@@ -15,6 +15,7 @@ import { AttendanceSession } from "@/models/AttendanceSession";
 import { Notification } from "@/models/Notification";
 import { verifyToken, AUTH_COOKIE_NAME } from "@/lib/jwt";
 import { getAttendanceDate } from "@/lib/attendance-date";
+import { getAttendanceSettings } from "@/lib/hostel-settings";
 
 export async function POST(request: NextRequest) {
   // â”€â”€ Auth â”€â”€
@@ -55,10 +56,11 @@ export async function POST(request: NextRequest) {
     // 2. Generate secure random token
     const sessionToken = `OASYS-${crypto.randomBytes(16).toString("hex").toUpperCase()}-${Date.now()}`;
 
-    // 3. Server timestamp source of truth: valid for EXACTLY 3 hours from generation time
+    // 3. Server timestamp source of truth: valid for the QR validity set in
+    //    Warden Settings (3 hours unless changed), counted from generation time
     const generatedAt = new Date();
-    const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
-    const expiresAt = new Date(generatedAt.getTime() + THREE_HOURS_MS);
+    const { qrValidityMinutes } = await getAttendanceSettings();
+    const expiresAt = new Date(generatedAt.getTime() + qrValidityMinutes * 60 * 1000);
 
     // 4. Create the session and broadcast "Attendance Open" to every student together
     const [session] = await Promise.all([

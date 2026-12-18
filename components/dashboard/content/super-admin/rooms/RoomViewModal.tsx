@@ -30,7 +30,16 @@ function formatDate(value: string | null): string {
     : "Not recorded";
 }
 
-export function RoomViewModal({ room, onClose }: { room: RoomRow; onClose: () => void }) {
+export function RoomViewModal({
+  room,
+  onClose,
+  apiBase = "/api/super-admin",
+}: {
+  room: RoomRow;
+  onClose: () => void;
+  /** Where GET /rooms/:id/students lives for this role. */
+  apiBase?: string;
+}) {
   const [details, setDetails] = useState<Details | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -41,7 +50,7 @@ export function RoomViewModal({ room, onClose }: { room: RoomRow; onClose: () =>
     async function load() {
       setError(null);
       try {
-        const res = await fetch(`/api/super-admin/rooms/${room.id}/students`, {
+        const res = await fetch(`${apiBase}/rooms/${room.id}/students`, {
           credentials: "include",
           cache: "no-store",
           signal: controller.signal,
@@ -57,7 +66,7 @@ export function RoomViewModal({ room, onClose }: { room: RoomRow; onClose: () =>
 
     void load();
     return () => controller.abort();
-  }, [room.id, reloadKey]);
+  }, [room.id, reloadKey, apiBase]);
 
   const live = details?.room;
   const occupied = details?.students.length ?? 0;

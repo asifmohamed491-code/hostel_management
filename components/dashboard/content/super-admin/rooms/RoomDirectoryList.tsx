@@ -25,20 +25,24 @@ interface RoomDirectoryListProps {
   /** Serial number of the first row on this page. */
   startIndex: number;
   onAction: (action: RoomAction, room: RoomRow) => void;
+  /** Which actions each row offers (default: all). */
+  actions?: readonly RoomAction[];
 }
 
 function RowActions({
   room,
   onAction,
+  actions,
   labelled = false,
 }: {
   room: RoomRow;
   onAction: RoomDirectoryListProps["onAction"];
+  actions?: readonly RoomAction[];
   labelled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-end gap-1.5">
-      {ACTIONS.map(({ id, label, Icon }) => (
+      {ACTIONS.filter(({ id }) => !actions || actions.includes(id)).map(({ id, label, Icon }) => (
         <button
           key={id}
           type="button"
@@ -55,7 +59,7 @@ function RowActions({
   );
 }
 
-export function RoomDirectoryList({ rooms, startIndex, onAction }: RoomDirectoryListProps) {
+export function RoomDirectoryList({ rooms, startIndex, onAction, actions }: RoomDirectoryListProps) {
   const rows = rooms.map((room, i) => ({
     room,
     serial: startIndex + i,
@@ -92,7 +96,7 @@ export function RoomDirectoryList({ rooms, startIndex, onAction }: RoomDirectory
                   <RoomStatusBadge status={getRoomStatus(room)} />
                 </td>
                 <td className={`${CELL} rounded-r-2xl border-r`}>
-                  <RowActions room={room} onAction={onAction} />
+                  <RowActions room={room} onAction={onAction} actions={actions} />
                 </td>
               </tr>
             ))}
@@ -127,7 +131,7 @@ export function RoomDirectoryList({ rooms, startIndex, onAction }: RoomDirectory
                 </div>
               ))}
             </dl>
-            <RowActions room={room} onAction={onAction} labelled />
+            <RowActions room={room} onAction={onAction} actions={actions} labelled />
           </li>
         ))}
       </ul>

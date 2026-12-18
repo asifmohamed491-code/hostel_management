@@ -16,7 +16,17 @@ export interface Profile {
   phone: string;
 }
 
-export function ProfileSection({ profile, notify }: { profile: Profile; notify: Notify }) {
+export function ProfileSection({
+  profile,
+  notify,
+  apiBase = "/api/super-admin",
+  title = "Admin Profile",
+}: {
+  profile: Profile;
+  notify: Notify;
+  apiBase?: string;
+  title?: string;
+}) {
   const {
     register,
     handleSubmit,
@@ -37,7 +47,7 @@ export function ProfileSection({ profile, notify }: { profile: Profile; notify: 
       return;
     }
     const result = await sendSettings<{ profile: Profile }>(
-      "/api/super-admin/settings/profile",
+      `${apiBase}/settings/profile`,
       "PATCH",
       emailChanged ? { ...values, currentPassword } : values
     );
@@ -53,7 +63,7 @@ export function ProfileSection({ profile, notify }: { profile: Profile; notify: 
 
   return (
     <DashboardCard
-      title="Admin Profile"
+      title={title}
       subtitle="Your name and contact details"
       icon={<UserRound className="h-[18px] w-[18px]" />}
       className="sa-dashboard-card sa-dashboard-card--pearl"

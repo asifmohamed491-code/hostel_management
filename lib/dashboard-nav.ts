@@ -67,22 +67,21 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         label: "Rooms",
-        href: "/dashboard/rooms",
+        href: "/dashboard/warden/rooms",
         icon: DoorOpen,
         children: [
-          { label: "All Rooms", href: "/dashboard/rooms" },
-          { label: "Allotment", href: "/dashboard/rooms/allotment" },
-          { label: "Vacant Rooms", href: "/dashboard/rooms/vacant" },
+          { label: "All Rooms", href: "/dashboard/warden/rooms" },
+          { label: "Allotment", href: "/dashboard/warden/rooms/allotment" },
+          { label: "Vacant Rooms", href: "/dashboard/warden/rooms/vacant" },
         ],
       },
       {
         label: "Students",
-        href: "/dashboard/students",
+        href: "/dashboard/warden/students",
         icon: Users,
         children: [
-          { label: "All Students", href: "/dashboard/students" },
+          { label: "All Students", href: "/dashboard/warden/students" },
           { label: "Add Student", href: "/dashboard/warden/students/create" },
-          { label: "Gate Pass", href: "/dashboard/students/gate-pass" },
         ],
       },
     ],
@@ -121,7 +120,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Maintenance Report", href: "/dashboard/reports/maintenance" },
         ],
       },
-      { label: "Settings", href: "/dashboard/settings", icon: SettingsLucide },
+      { label: "Settings", href: "/dashboard/warden/settings", icon: SettingsLucide },
     ],
   },
 ];

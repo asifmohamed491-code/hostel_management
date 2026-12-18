@@ -6,20 +6,31 @@ import { Bell } from "lucide-react";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { CARD_BODY, sendSettings, type Notify } from "@/components/dashboard/content/super-admin/settings/shared";
 import {
-  NOTIFICATION_PREFERENCES,
+  preferenceOptions,
   type NotificationPreferenceKey,
   type NotificationPreferences,
+  type PreferenceRole,
 } from "@/lib/notification-preferences";
 
-export function NotificationSection({ initial, notify }: { initial: NotificationPreferences; notify: Notify }) {
+export function NotificationSection({
+  initial,
+  notify,
+  role = "super_admin",
+  apiBase = "/api/super-admin",
+}: {
+  initial: NotificationPreferences;
+  notify: Notify;
+  role?: PreferenceRole;
+  apiBase?: string;
+}) {
   const [preferences, setPreferences] = useState(initial);
   const [saving, setSaving] = useState(false);
 
   async function toggle(key: NotificationPreferenceKey) {
     if (saving) return;
     setSaving(true);
-    const next = { ...preferences, [key]: !preferences[key] };
-    const result = await sendSettings("/api/super-admin/settings/notifications", "PATCH", next);
+    const next = { ...preferences, [key]: preferences[key] === false };
+    const result = await sendSettings(`${apiBase}/settings/notifications`, "PATCH", next);
     setSaving(false);
     if (!result.ok) {
       notify("error", result.message);
@@ -37,12 +48,12 @@ export function NotificationSection({ initial, notify }: { initial: Notification
       className="sa-dashboard-card sa-dashboard-card--violet"
       bodyClassName={`${CARD_BODY} flex flex-col gap-2.5`}
     >
-      {NOTIFICATION_PREFERENCES.map(({ key, label, description }) => (
+      {preferenceOptions(role).map(({ key, label, description }) => (
         <button
           key={key}
           type="button"
           role="switch"
-          aria-checked={preferences[key]}
+          aria-checked={preferences[key] !== false}
           onClick={() => toggle(key)}
           disabled={saving}
           className="sa-student-action-btn flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/80 px-3.5 py-3 text-left disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
@@ -53,9 +64,9 @@ export function NotificationSection({ initial, notify }: { initial: Notification
           </span>
           <span
             aria-hidden
-            className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${preferences[key] ? "bg-primary" : "bg-slate-300"}`}
+            className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${preferences[key] !== false ? "bg-primary" : "bg-slate-300"}`}
           >
-            <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${preferences[key] ? "translate-x-5" : ""}`} />
+            <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${preferences[key] !== false ? "translate-x-5" : ""}`} />
           </span>
         </button>
       ))}

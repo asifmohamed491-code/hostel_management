@@ -746,7 +746,7 @@ function SuccessStage({
     { icon: DoorOpen, label: "Room Number", value: record.roomNumber || "—" },
     { icon: CalendarDays, label: "Date", value: dateStr },
     { icon: Clock, label: "Time", value: timeStr },
-    { icon: CheckCircle2, label: "Status", value: "Present", accent: true },
+    { icon: CheckCircle2, label: "Status", value: record.status === "late" ? "Late" : "Present", accent: record.status === "late" ? "late" : "ok" },
   ];
 
   return (
@@ -778,15 +778,15 @@ function SuccessStage({
               <div
                 key={d.label}
                 className={`att-rise flex flex-col gap-1.5 rounded-2xl border p-3 sm:p-3.5 ${
-                  d.accent ? "border-emerald-200 bg-emerald-50/80" : "border-white/70 bg-white/60"
+                  d.accent === "late" ? "border-amber-200 bg-amber-50/80" : d.accent ? "border-emerald-200 bg-emerald-50/80" : "border-white/70 bg-white/60"
                 }`}
                 style={{ animationDelay: `${0.45 + i * 0.07}s` }}
               >
                 <span className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-heading/40">
-                  <d.icon className={`h-3.5 w-3.5 ${d.accent ? "text-emerald-500" : "text-primary/70"}`} />
+                  <d.icon className={`h-3.5 w-3.5 ${d.accent === "late" ? "text-amber-500" : d.accent ? "text-emerald-500" : "text-primary/70"}`} />
                   {d.label}
                 </span>
-                <span className={`break-words text-[14px] font-bold ${d.accent ? "text-emerald-600" : "text-heading"}`}>{d.value}</span>
+                <span className={`break-words text-[14px] font-bold ${d.accent === "late" ? "text-amber-600" : d.accent ? "text-emerald-600" : "text-heading"}`}>{d.value}</span>
               </div>
             ))}
           </div>

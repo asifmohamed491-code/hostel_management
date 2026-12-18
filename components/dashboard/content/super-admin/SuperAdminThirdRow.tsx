@@ -58,11 +58,16 @@ function AttendanceAnalyticsChart() {
   const usableHeight = HEIGHT - PADDING_Y * 2;
   const step = analyticsData.length > 1 ? usableWidth / (analyticsData.length - 1) : 0;
 
+  // Days after today keep their axis slot but are not drawn (no fake drop to 0%).
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const seriesPaths = ATTENDANCE_LEGEND.map((series) => {
-    const points = analyticsData.map((point, i) => ({
-      x: PADDING_X + i * step,
-      y: PADDING_Y + (1 - (point[series.key] || 0) / 100) * usableHeight,
-    }));
+    const points = analyticsData
+      .map((point, i) => ({
+        x: PADDING_X + i * step,
+        y: PADDING_Y + (1 - (point[series.key] || 0) / 100) * usableHeight,
+        upcoming: !!point.date && point.date > todayKey,
+      }))
+      .filter((point) => !point.upcoming);
     return { ...series, path: buildSmoothPath(points) };
   });
 
@@ -217,7 +222,7 @@ function SuperAdminQuickActions() {
               <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-all duration-300 group-hover:-translate-x-0.5 group-hover:scale-110 group-hover:bg-primary group-hover:text-white group-hover:shadow-md group-hover:shadow-primary/30">
                 <Icon className="h-3.5 w-3.5 transition-transform duration-300 group-hover:rotate-6" />
               </span>
-              <span className="text-[10.5px] font-medium leading-tight text-slate-700 group-hover:text-slate-900 line-clamp-1">
+              <span className="text-center text-[10.5px] font-semibold leading-tight text-slate-700 group-hover:text-slate-900 line-clamp-2">
                 {action.label}
               </span>
             </Link>

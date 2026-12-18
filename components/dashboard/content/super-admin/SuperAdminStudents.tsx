@@ -22,6 +22,8 @@ import {
   Search,
   UserCheck,
   Users,
+  BedDouble,
+  UserPlus,
 } from "lucide-react";
 
 import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
@@ -37,6 +39,7 @@ import {
   type StudentRow,
   type StudentsResponse,
 } from "@/lib/super-admin-students";
+import { STAFF_SCOPE, type StaffScope } from "@/lib/staff-scope";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -91,7 +94,8 @@ function StateMessage({
   );
 }
 
-export function SuperAdminStudents() {
+export function SuperAdminStudents({ scope = "super_admin" }: { scope?: StaffScope }) {
+  const { api, home } = STAFF_SCOPE[scope];
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [appliedQuery, setAppliedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -125,7 +129,7 @@ export function SuperAdminStudents() {
         if (allocation !== "all") params.set("allocation", allocation);
         if (status !== "all") params.set("status", status);
 
-        const res = await fetch(`/api/super-admin/students?${params.toString()}`, {
+        const res = await fetch(`${api}/students?${params.toString()}`, {
           credentials: "include",
           cache: "no-store",
           signal: controller.signal,
@@ -149,7 +153,7 @@ export function SuperAdminStudents() {
 
     void load();
     return () => controller.abort();
-  }, [appliedQuery, department, year, block, allocation, status, page, reloadKey]);
+  }, [appliedQuery, department, year, block, allocation, status, page, reloadKey, api]);
 
   // Pick up database changes made elsewhere when the tab becomes active again.
   useEffect(() => {
@@ -196,15 +200,20 @@ export function SuperAdminStudents() {
   return (
     <DashboardReveal ready={data !== null || error !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">View Students</h1>
+        <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">
+          {scope === "warden" ? "All Students" : "View Students"}
+        </h1>
         <p className="mt-1 text-[13px] font-medium text-heading/55">
-          View and manage registered hostel students.
+          {scope === "warden"
+            ? "Every hostel student, their room and attendance."
+            : "View and manage registered hostel students."}
         </p>
         <nav aria-label="Breadcrumb" className="mt-1.5">
           <ol className="flex items-center gap-1.5 text-[12.5px] font-medium text-heading/45">
             <li>
-              <Link href="/dashboard/super-admin" className="transition-colors hover:text-primary">
+              <Link href={home} className="transition-colors hover:text-primary">
                 Dashboard
               </Link>
             </li>
@@ -214,6 +223,19 @@ export function SuperAdminStudents() {
             </li>
           </ol>
         </nav>
+      </div>
+      {scope === "warden" && (
+        <div className="flex flex-wrap gap-2">
+          <Link href={`${home}/rooms/allotment`} className="btn btn-glass">
+            <BedDouble className="h-4 w-4" />
+            Room Allotment
+          </Link>
+          <Link href={`${home}/students/create`} className="btn btn-primary">
+            <UserPlus className="h-4 w-4" />
+            Add Student
+          </Link>
+        </div>
+      )}
       </div>
 
       {/* Summary cards */}

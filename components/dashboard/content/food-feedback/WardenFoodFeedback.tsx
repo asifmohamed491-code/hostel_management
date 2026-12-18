@@ -15,7 +15,7 @@ import {
   GLASS,
   IdentityProblem,
   PageHeader,
-  PreviewNotice,
+  FeedbackLoadError,
 } from "@/components/dashboard/content/food-feedback/FeedbackParts";
 import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { BarChart } from "@/components/dashboard/content/reports/ReportCharts";
@@ -41,8 +41,8 @@ import { todayKey } from "@/lib/food-menu";
 const PAGE_SIZE = 10;
 
 export function WardenFoodFeedback() {
-  const { identity, loading, switcher } = useWardenIdentity();
-  const { ready, entries, actions } = useFoodFeedback();
+  const { identity, loading } = useWardenIdentity();
+  const { ready, entries, error, actions } = useFoodFeedback();
   const [filters, setFilters] = useState<FeedbackFilters>(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -83,14 +83,7 @@ export function WardenFoodFeedback() {
   return (
     <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Review and respond to meal feedback from every hostel block." date={todayKey()} />
-      <PreviewNotice
-        switcher={switcher}
-        onReset={() => {
-          actions.reset();
-          setViewing(null);
-          setToast({ id: Date.now(), type: "success", message: "Preview data was reset to the sample entries." });
-        }}
-      />
+      {error && <FeedbackLoadError message={error} onRetry={() => void actions.refresh()} />}
 
       <DashboardCard
         title="Search and Filters"
