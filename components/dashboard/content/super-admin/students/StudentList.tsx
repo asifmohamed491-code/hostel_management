@@ -16,9 +16,7 @@ import { getAttendancePercent, isAllocated, type StudentRow } from "@/lib/super-
 const DASH = <span className="text-heading/35">—</span>;
 
 const VIEW_BUTTON =
-  "sa-student-action-btn inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
-  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-sm whitespace-nowrap";
 
 const CELL =
   "sa-student-action-btn border-y border-slate-200/80 bg-white/80 px-3.5 py-3 text-[12.5px] font-medium text-heading/75 transition-colors group-hover:bg-white";

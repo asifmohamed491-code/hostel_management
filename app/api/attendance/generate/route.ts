@@ -36,7 +36,12 @@ export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
 
-    const warden = await User.findById(payload.userId);
+    // Independent reads/writes run together: each one is a round trip to the
+    // database, and doing them one after another made Generate feel slow.
+    const [warden, students] = await Promise.all([
+      User.findById(payload.userId).select("fullName").lean(),
+      User.find({ role: "student" }).select("_id").lean(),
+    ]);
     if (!warden) {
       return NextResponse.json({ message: "Warden not found." }, { status: 404 });
     }
@@ -45,10 +50,7 @@ export async function POST(request: NextRequest) {
     const today = getAttendanceDate();
 
     // 1. Invalidate/close ALL previous active sessions immediately
-    await AttendanceSession.updateMany(
-      { active: true },
-      { $set: { active: false } }
-    );
+    await AttendanceSession.updateMany({ active: true }, { $set: { active: false } });
 
     // 2. Generate secure random token
     const sessionToken = `OASYS-${crypto.randomBytes(16).toString("hex").toUpperCase()}-${Date.now()}`;
@@ -58,29 +60,29 @@ export async function POST(request: NextRequest) {
     const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
     const expiresAt = new Date(generatedAt.getTime() + THREE_HOURS_MS);
 
-    // 4. Create new secure attendance session
-    const session = await AttendanceSession.create({
-      token: sessionToken,
-      generatedBy: warden._id,
-      date: today,
-      createdAt: generatedAt,
-      generatedAt,
-      expiresAt,
-      active: true,
-    });
-
-    // Broadcast "Attendance Open" notification to all students
-    const students = await User.find({ role: "student" }).select("_id").lean();
-    if (students.length) {
-      await Notification.insertMany(
-        students.map((student) => ({
-          recipient: student._id,
-          title: "Attendance Open",
-          message: "Today's hostel attendance is now open. Please mark your attendance.",
-          href: "/dashboard/student/attendance",
-        }))
-      );
-    }
+    // 4. Create the session and broadcast "Attendance Open" to every student together
+    const [session] = await Promise.all([
+      AttendanceSession.create({
+        token: sessionToken,
+        generatedBy: warden._id,
+        date: today,
+        createdAt: generatedAt,
+        generatedAt,
+        expiresAt,
+        active: true,
+      }),
+      students.length
+        ? Notification.insertMany(
+            students.map((student) => ({
+              recipient: student._id,
+              title: "Attendance Open",
+              message: "Today's hostel attendance is now open. Please mark your attendance.",
+              href: "/dashboard/student/attendance",
+            })),
+            { ordered: false }
+          )
+        : null,
+    ]);
 
     return NextResponse.json(
       {

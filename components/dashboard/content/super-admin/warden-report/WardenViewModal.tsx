@@ -18,7 +18,7 @@ import { isWardenAssigned, useWardenDetails } from "@/components/dashboard/conte
 const NOT_SET = <span className="text-heading/40">Not available</span>;
 
 const GLASS_BUTTON =
-  "sa-student-action-btn inline-flex w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass w-full";
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -78,7 +78,7 @@ export function WardenViewModal({ wardenId, wardenName, onClose, onNotFound }: W
               <p className="text-[14px] font-semibold text-heading">Couldn&apos;t load this warden</p>
               <p className="mt-1 text-[12.5px] font-medium text-heading/50">{state.message}</p>
             </div>
-            <button type="button" onClick={reload} className="sa-student-action-btn inline-flex items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-[12.5px] font-semibold text-heading/70 backdrop-blur-md hover:border-primary/40 hover:bg-white hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+            <button type="button" onClick={reload} className="btn btn-glass btn-sm">
               Try again
             </button>
           </div>

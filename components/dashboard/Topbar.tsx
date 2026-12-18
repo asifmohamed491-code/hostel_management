@@ -3,9 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Search, Bell, X, Menu } from "lucide-react";
+import Link from "next/link";
+import { Search, Bell, X, Menu, CheckCheck, ChevronRight, BellOff } from "lucide-react";
 import { useMobileNav } from "@/components/dashboard/MobileNavContext";
 import { ProfileMenu } from "@/components/dashboard/ProfileMenu";
+import {
+  NOTIFICATIONS_HREF,
+  notificationHref,
+  notificationIcon,
+  timeAgo,
+  useNotifications,
+  type NotificationItem,
+} from "@/components/dashboard/notifications/shared";
 
 const TODAY = new Date().toLocaleDateString("en-US", {
   timeZone: "Asia/Kolkata",
@@ -15,20 +24,12 @@ const TODAY = new Date().toLocaleDateString("en-US", {
   day: "numeric",
 });
 
-interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  href?: string;
-  read: boolean;
-  createdAt: string;
-}
-
 export function Topbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const { notifications: loaded, markRead, markAllRead } = useNotifications();
+  const notifications = loaded ?? [];
   const { toggle: toggleMobileNav } = useMobileNav();
   const router = useRouter();
 
@@ -36,38 +37,13 @@ export function Topbar() {
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Fetch notifications once on mount
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/notifications", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { notifications?: NotificationItem[] } | null) => {
-        if (!cancelled && data?.notifications) setNotifications(data.notifications);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleNotificationClick = async (notification: NotificationItem) => {
-    if (!notification.read) {
-      setNotifications((current) =>
-        current.map((item) =>
-          item.id === notification.id ? { ...item, read: true } : item
-        )
-      );
-      await fetch("/api/notifications", {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notificationId: notification.id }),
-      }).catch(() => undefined);
-    }
+  // The bell shows a short preview; the full message opens on its own page.
+  const handleNotificationClick = (notification: NotificationItem) => {
+    if (!notification.read) markRead(notification.id);
     setNotificationsOpen(false);
-    if (notification.href) router.push(notification.href);
+    router.push(notificationHref(notification.id));
   };
 
   // Close popup when clicking/tapping outside both the bell and the panel.
@@ -84,8 +60,19 @@ export function Topbar() {
       }
     }
 
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setNotificationsOpen(false);
+        bellRef.current?.focus();
+      }
+    };
+
     document.addEventListener("pointerdown", handlePointerDown, { capture: true });
-    return () => document.removeEventListener("pointerdown", handlePointerDown, { capture: true });
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, { capture: true });
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [notificationsOpen]);
 
   // Scroll state for the topbar backdrop
@@ -115,7 +102,7 @@ export function Topbar() {
       // ── Desktop (md:): right-anchored below the bell ──────────────
       // We achieve both with a single element using Tailwind's responsive
       // variants. At md+, we manually nudge left via inline style below.
-      className="fixed z-[9999] top-[76px] rounded-2xl p-2 w-[calc(100vw-32px)] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:w-[360px] md:top-[76px]"
+      className="fixed z-[9999] top-[72px] w-[calc(100vw-24px)] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:w-[380px] md:top-[76px]"
       style={
         // On desktop, anchor the right edge of the panel to the right edge
         // of the bell button. We do this via inline style because we need
@@ -132,34 +119,104 @@ export function Topbar() {
     >
       {/* The glass background is a child div so it doesn't inherit
           position:relative from liquid-glass (portal root is fixed). */}
-      <div className="liquid-glass h-full w-full rounded-2xl p-2 shadow-glass-lg">
-        <p className="px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-heading/45">
-          Notifications
-        </p>
-        {notifications.length === 0 ? (
-          <p className="px-3 py-4 text-[13px] font-medium text-heading/50">
-            No notifications yet.
-          </p>
-        ) : (
-          notifications.map((notification) => (
+      <div
+        role="dialog"
+        aria-label="Notifications"
+        className="liquid-glass flex max-h-[min(520px,calc(100dvh-96px))] w-full animate-dropdownIn flex-col rounded-[22px] shadow-glass-lg"
+      >
+        <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5">
+          <div className="flex items-center gap-2">
+            <p className="text-[15px] font-bold text-heading">Notifications</p>
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-white">
+                {unreadCount} new
+              </span>
+            )}
+          </div>
+          {unreadCount > 0 && (
             <button
-              key={notification.id}
               type="button"
-              onClick={() => handleNotificationClick(notification)}
-              className="flex w-full flex-col gap-1 rounded-xl px-3 py-2 text-left transition-colors hover:bg-primary/5"
+              onClick={markAllRead}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/60"
             >
-              <span className="flex items-center gap-2 text-[13px] font-bold text-heading">
-                {!notification.read && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#F0A420]" />
-                )}
-                {notification.title}
-              </span>
-              <span className="text-[12px] leading-relaxed text-heading/55">
-                {notification.message}
-              </span>
+              <CheckCheck className="h-3.5 w-3.5" />
+              Mark all read
             </button>
-          ))
-        )}
+          )}
+        </div>
+
+        <div className="oasys-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-1">
+          {loaded === null ? (
+            <div className="flex flex-col gap-2 p-2" aria-busy="true" aria-label="Loading notifications">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-[58px] animate-pulse rounded-2xl bg-white/50" />
+              ))}
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <BellOff className="h-5 w-5" />
+              </span>
+              <p className="text-[13px] font-semibold text-heading">You&apos;re all caught up</p>
+              <p className="text-[12px] font-medium text-heading/50">New notifications will show up here.</p>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {notifications.slice(0, 8).map((notification) => {
+                const Icon = notificationIcon(notification.title);
+                return (
+                  <li key={notification.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleNotificationClick(notification)}
+                      className={`group flex w-full items-start gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/60 ${
+                        notification.read ? "" : "bg-primary/[0.06]"
+                      }`}
+                    >
+                      <span
+                        className={`relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          notification.read ? "bg-heading/[0.06] text-heading/50" : "bg-primary/15 text-primary"
+                        }`}
+                      >
+                        <Icon className="h-[17px] w-[17px]" />
+                        {!notification.read && (
+                          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#F0A420]" />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span
+                            className={`truncate text-[13px] text-heading ${notification.read ? "font-semibold" : "font-bold"}`}
+                          >
+                            {notification.title}
+                          </span>
+                          <span className="shrink-0 text-[11px] font-medium text-heading/40">
+                            {timeAgo(notification.createdAt)}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-[12px] font-medium text-heading/55">
+                          {notification.message}
+                        </span>
+                      </span>
+                      <ChevronRight className="mt-2.5 h-4 w-4 shrink-0 text-heading/25 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-white/60 p-2">
+          <Link
+            href={NOTIFICATIONS_HREF}
+            onClick={() => setNotificationsOpen(false)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/60"
+          >
+            View all notifications
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
     </div>
   ) : null;
@@ -244,14 +301,17 @@ export function Topbar() {
               <button
                 ref={bellRef}
                 type="button"
-                aria-label="Notifications"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
                 aria-expanded={notificationsOpen}
+                aria-haspopup="dialog"
                 onClick={() => setNotificationsOpen((open) => !open)}
                 className="liquid-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/40 transition-colors hover:bg-white/55"
               >
                 <Bell className="h-[18px] w-[18px] text-heading/70" />
                 {unreadCount > 0 && (
-                  <span className="absolute right-[9px] top-[9px] h-2 w-2 rounded-full border border-white bg-[#F0A420]" />
+                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-white bg-[#F0A420] px-1 text-[9.5px] font-bold leading-none text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
                 )}
               </button>
 

@@ -375,7 +375,7 @@ export function AddStudentForm() {
             className={cn(
               "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-colors duration-300",
               step === 1
-                ? "bg-primary text-white"
+                ? "btn btn-primary"
                 : "bg-primary/15 text-primary",
             )}
           >
@@ -396,7 +396,7 @@ export function AddStudentForm() {
             className={cn(
               "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold transition-colors duration-300",
               step === 2
-                ? "bg-primary text-white"
+                ? "btn btn-primary"
                 : "bg-primary/15 text-primary",
             )}
           >
@@ -547,7 +547,7 @@ export function AddStudentForm() {
               onMouseEnter={() => handleBtnEnter(nextBtnRef)}
               onMouseLeave={() => handleBtnLeave(nextBtnRef)}
               data-float
-              className="w-full rounded-xl bg-gradient-to-r from-primary to-primary-light py-3 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(110,66,245,0.22)] transition-opacity cursor-pointer disabled:opacity-70"
+              className="btn btn-primary btn-lg w-full"
             >
               Next
             </button>
@@ -558,7 +558,7 @@ export function AddStudentForm() {
                 type="button"
                 onClick={goToStep1}
                 disabled={pendingStep !== null}
-                className="flex-1 rounded-xl border border-primary/25 bg-white/60 py-3 text-xs font-semibold text-primary backdrop-blur-sm transition-all hover:bg-white/80 cursor-pointer disabled:opacity-70"
+                className="btn btn-glass btn-lg flex-1"
               >
                 Back
               </button>
@@ -569,7 +569,7 @@ export function AddStudentForm() {
                 onMouseEnter={() => handleBtnEnter(submitBtnRef)}
                 onMouseLeave={() => handleBtnLeave(submitBtnRef)}
                 data-float
-                className="flex-[2] rounded-xl bg-gradient-to-r from-primary to-primary-light py-3 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(110,66,245,0.22)] transition-opacity disabled:opacity-70 cursor-pointer"
+                className="btn btn-primary btn-lg"
               >
                 {isSubmitting ? "Creating student..." : "Create Student"}
               </button>

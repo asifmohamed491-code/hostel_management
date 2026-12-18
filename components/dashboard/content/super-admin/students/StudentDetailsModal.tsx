@@ -133,7 +133,7 @@ export function StudentDetailsModal({ student, onClose }: { student: StudentRow;
         <button
           type="button"
           onClick={onClose}
-          className="sa-student-action-btn inline-flex w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          className="btn btn-glass w-full"
         >
           Close
         </button>

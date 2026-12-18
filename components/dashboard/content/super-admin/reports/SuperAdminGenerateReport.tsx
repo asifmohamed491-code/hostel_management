@@ -73,15 +73,10 @@ const FIELD =
   "backdrop-blur-md focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/30";
 
 const GLASS_BUTTON =
-  "sa-student-action-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3.5 py-2 " +
-  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 " +
-  "hover:border-primary/40 hover:bg-white hover:text-heading disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-slate-200/80 disabled:hover:bg-white/80 " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-sm";
 
 const PRIMARY_BUTTON =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-[12.5px] font-semibold text-white shadow-sm " +
-  "transition-all duration-200 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2";
+  "btn btn-primary btn-sm";
 
 function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
   return (
@@ -736,7 +731,7 @@ export function SuperAdminGenerateReport() {
               <span
                 className={cn(
                   "relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors",
-                  selected ? "bg-primary text-white" : "bg-primary/10 text-primary"
+                  selected ? "btn btn-primary" : "bg-primary/10 text-primary"
                 )}
               >
                 <Icon className="h-[18px] w-[18px]" />

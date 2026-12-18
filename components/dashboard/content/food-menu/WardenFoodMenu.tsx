@@ -195,7 +195,7 @@ export function WardenFoodMenu() {
             </button>
             <button
               type="button"
-              className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-red-700"
+              className="btn btn-danger flex-1"
               disabled={deleting}
               onClick={() => void confirmDelete(dialog.item)}
             >

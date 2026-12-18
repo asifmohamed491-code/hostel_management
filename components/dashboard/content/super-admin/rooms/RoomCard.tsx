@@ -35,9 +35,7 @@ export function RoomStatusBadge({ status }: { status: RoomStatus }) {
 }
 
 const ACTION_BUTTON =
-  "sa-student-action-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
-  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-sm flex-1";
 
 interface RoomCardProps {
   room: RoomRow;

@@ -23,12 +23,10 @@ import {
 const ICONS = { breakfast: Coffee, lunch: UtensilsCrossed, dinner: Moon } as const;
 
 export const GLASS =
-  "sa-student-action-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
-  "text-[12.5px] font-semibold text-heading/70 hover:border-primary/40 hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-sm";
 
 export const PRIMARY =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-semibold text-white " +
-  "shadow-md shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-primary";
 
 export function PageHeader({
   home,

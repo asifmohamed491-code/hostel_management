@@ -121,7 +121,7 @@ export function StudentMyRoom() {
           <button
             type="button"
             onClick={retry}
-            className="mt-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="btn btn-primary mt-2"
           >
             Try again
           </button>

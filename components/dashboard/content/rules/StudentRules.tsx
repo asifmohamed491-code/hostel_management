@@ -110,7 +110,7 @@ export function StudentRules() {
                   onClick={() => setCategory(c.id)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-                    category === c.id ? "border-primary bg-primary text-white" : "border-slate-200/80 bg-white/80 text-heading/70 hover:border-primary/40"
+                    category === c.id ? "btn btn-primary" : "border-slate-200/80 bg-white/80 text-heading/70 hover:border-primary/40"
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden />

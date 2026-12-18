@@ -8,9 +8,7 @@ import { Trash2 } from "lucide-react";
 import { RoomModal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
 import type { RoomRow } from "@/lib/hostel-rooms";
 
-const BUTTON =
-  "inline-flex flex-1 items-center justify-center rounded-xl px-4 py-2.5 text-[13px] font-semibold " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-60";
+const BUTTON = "btn flex-1";
 
 interface RoomDeleteModalProps {
   room: RoomRow;
@@ -59,12 +57,12 @@ export function RoomDeleteModal({ room, onClose, onConfirm }: RoomDeleteModalPro
           data-autofocus
           onClick={onClose}
           disabled={deleting}
-          className={`${BUTTON} border border-slate-200/80 bg-white/80 text-heading/70 hover:text-heading`}
+          className={`${BUTTON} btn-glass`}
         >
           {blocked ? "Close" : "Cancel"}
         </button>
         {!blocked && (
-          <button type="button" onClick={confirm} disabled={deleting} className={`${BUTTON} bg-red-600 text-white hover:bg-red-700`}>
+          <button type="button" onClick={confirm} disabled={deleting} className={`${BUTTON} btn-danger`}>
             {deleting ? "Deleting..." : "Delete Room"}
           </button>
         )}
