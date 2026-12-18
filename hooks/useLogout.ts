@@ -1,7 +1,7 @@
 // hooks/useLogout.ts
 // Shared logout handler for the Sidebar (desktop rail + mobile drawer,
-// via SidebarNavContent) and MobileBottomNav. Both previously rendered
-// Logout as a plain `<Link href="/login">`, which only navigated to the
+// via SidebarNavContent) and the profile menu. Logout was previously rendered
+// as a plain `<Link href="/login">`, which only navigated to the
 // login page — it never called the existing /api/auth/logout route, so
 // the httpOnly `oasys_token` cookie was never cleared. The session
 // stayed valid, and manually re-opening a dashboard URL (or pressing

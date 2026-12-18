@@ -4,7 +4,6 @@ import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { MobileNavProvider } from "@/components/dashboard/MobileNavContext";
 import { MobileSidebarDrawer } from "@/components/dashboard/MobileSidebarDrawer";
-import { MobileBottomNav } from "@/components/dashboard/MobileBottomNav";
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
   return (
@@ -33,10 +32,8 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
         <div className="relative z-10 flex h-full w-full flex-col overflow-hidden lg:pl-[260px]">
           <Topbar />
-          {/* Extra bottom clearance below `md` only, so content isn't
-              hidden behind the fixed MobileBottomNav — `md:pb-8`
-              reproduces the exact previous padding at every breakpoint
-              `md` and up, so desktop is pixel-for-pixel unchanged.
+          {/* Navigation on mobile is the Sidebar drawer only (no bottom bar);
+              the bottom padding keeps clear of the phone's home indicator.
               `overscroll-contain` keeps this the ONLY scroll container
               on the page — the outer wrapper above is a strict
               `h-screen overflow-hidden`, so there's no page-level
@@ -54,18 +51,15 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
               restructured. */}
           <main
             id="dashboard-scroll-container"
-            className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-6 pb-24 md:pb-8 lg:px-8"
+            className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-6 pb-[max(2rem,env(safe-area-inset-bottom))] lg:px-8"
           >
             {children}
           </main>
         </div>
 
         {/* Mobile only (<lg): slide-in drawer, reusing the same Sidebar
-            nav content as the desktop rail. */}
+            nav content as the desktop rail. This is the only mobile nav. */}
         <MobileSidebarDrawer />
-        {/* Mobile only (<md): fixed, horizontally scrollable bottom nav
-            with every existing sidebar item. */}
-        <MobileBottomNav />
       </div>
     </MobileNavProvider>
   );
