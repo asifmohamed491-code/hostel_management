@@ -471,3 +471,95 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* Mobile navigation drawer (MobileSidebarDrawer.tsx): a floating sheet of
+   liquid glass. The page shows through, bent and brightened, with a specular
+   edge on top and a glass pill for the current page. */
+.glass-drawer {
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(247, 243, 255, 0.46) 42%,
+    rgba(236, 228, 251, 0.4) 100%
+  );
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  box-shadow:
+    0 32px 64px -24px rgba(46, 16, 101, 0.5),
+    0 0 0 1px rgba(110, 66, 245, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 1px 0 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Specular sheen across the top-left of the glass */
+.glass-drawer::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, 0.7), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 22%);
+  pointer-events: none;
+  content: "";
+}
+
+.glass-drawer-close {
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.85), rgba(240, 235, 253, 0.6));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px -4px rgba(76, 29, 149, 0.25);
+}
+
+/* The current page: a raised glass pill with a violet edge light */
+.glass-drawer .dash-nav [data-active="true"]::before {
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(227, 216, 251, 0.85));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 8px 18px -10px rgba(110, 66, 245, 0.55);
+}
+
+.glass-drawer .dash-nav [data-active="true"]::after {
+  position: absolute;
+  top: 24%;
+  bottom: 24%;
+  left: 5px;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8b5cf6, #5b2fe0);
+  box-shadow: 0 0 10px rgba(110, 66, 245, 0.6);
+  content: "";
+}
+
+.glass-drawer .dash-nav a:not([data-active="true"]):hover,
+.glass-drawer .dash-nav button:not([data-active="true"]):hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* Rows ease in one after another each time the drawer opens */
+.glass-drawer[data-open="true"] [data-nav-item] {
+  animation: glassDrawerItem 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms + 90ms);
+}
+
+@keyframes glassDrawerItem {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-drawer[data-open="true"] [data-nav-item] {
+    animation: none;
+  }
+}
