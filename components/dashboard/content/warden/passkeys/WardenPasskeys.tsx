@@ -449,6 +449,21 @@ export function WardenPasskeys() {
         </div>
       )}
 
+      {availability && availability.available && availability.enforcement === "off" && (summary?.approved ?? 0) > 0 && (
+        <div
+          role="status"
+          className="sa-dashboard-card flex items-start gap-3 rounded-[20px] border border-amber-200/90 bg-amber-50/85 p-4 text-amber-900 backdrop-blur-[20px]"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+          <div className="min-w-0 flex-1 text-[12.5px]">
+            <p className="font-bold">Passkey Attendance Enforcement is Off</p>
+            <p className="mt-0.5 font-medium text-amber-800">
+              Students already have approved passkeys, but <code className="font-mono">PASSKEY_ENFORCEMENT</code> on this server is <code className="font-mono">off</code>. Set <code className="font-mono">PASSKEY_ENFORCEMENT=enrolled</code> (or <code className="font-mono">all</code>) in environment variables and redeploy/restart to require passkey verification during attendance.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Overview KPI Cards */}
       <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
         {summaryCards.map(({ id, label, value, caption, targetFilter, Icon }) => {

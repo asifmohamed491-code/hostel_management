@@ -346,7 +346,7 @@ export async function POST(request: NextRequest) {
           passkeyVerified: Boolean(record.passkeyVerified),
         },
       },
-      { status: 201 }
+      { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error) {
     if (error instanceof PasskeyServiceError || error instanceof PasskeyConfigError) {

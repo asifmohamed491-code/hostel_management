@@ -97,6 +97,11 @@ interface AttendancePasskeyState {
   required: boolean;
 }
 
+function requiresPasskeyVerification(pk: AttendancePasskeyState | null): boolean {
+  if (!pk) return false;
+  return pk.required || pk.enforcement === "all" || (pk.enforcement === "enrolled" && pk.enrollment === "approved");
+}
+
 interface PasskeyProof {
   challengeId: string;
   response: unknown;
@@ -428,6 +433,13 @@ function ScanQrStage({
   const [resolution, setResolution] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
 
+  const onScannedRef = useRef(onScanned);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onScannedRef.current = onScanned;
+    onErrorRef.current = onError;
+  }, [onScanned, onError]);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -471,7 +483,7 @@ function ScanQrStage({
           (decodedText) => {
             if (disposed || handled) return;
             handled = true;
-            onScanned(decodedText);
+            onScannedRef.current(decodedText);
           },
           () => undefined
         )
@@ -500,7 +512,7 @@ function ScanQrStage({
           }
         })
         .catch(() => {
-          if (!disposed) onError();
+          if (!disposed) onErrorRef.current();
         });
     }, 0);
 
@@ -526,7 +538,7 @@ function ScanQrStage({
         target.remove();
       });
     };
-  }, [onError, onScanned]);
+  }, []);
 
   return (
     <StageCard>
@@ -864,7 +876,9 @@ function VerifyingStage({
                   : "Approved Passkey Required",
             message: data?.message,
           });
-        } else if (data?.code === "PASSKEY_REQUIRED" || data?.code === "PASSKEY_VERIFICATION_FAILED") {
+        } else if (data?.code === "PASSKEY_REQUIRED") {
+          report("verifying-passkey");
+        } else if (data?.code === "PASSKEY_VERIFICATION_FAILED") {
           report("passkey-failed", undefined, { message: data?.message });
         } else {
           report("error");
@@ -1420,7 +1434,13 @@ export function StudentAttendance() {
       } else if (!data.hasActiveSession || !data.session.active || data.session.expired) {
         // A session exists but is expired/inactive (previously unreachable: it was shown as "no session")
         setStage("session-expired");
-      } else if (pk?.enforcement === "all" && pk.enrollment !== "approved") {
+      } else if (!pk) {
+        setGeoExtra({
+          title: "Security Check Unavailable",
+          message: "Unable to verify attendance passkey requirements. Please refresh the page and try again.",
+        });
+        setStage("error");
+      } else if (pk.enforcement === "all" && pk.enrollment !== "approved") {
         const isPending = pk.enrollment === "pending_approval";
         const isRevoked = !isPending && pk.lastOutcome === "revoked";
         setGeoExtra({
@@ -1436,7 +1456,7 @@ export function StudentAttendance() {
               : "An approved passkey is required to mark attendance. Open the Passkey page and ask your Warden to authorize registration.",
         });
         setStage("passkey-not-ready");
-      } else if (pk?.required && !pk.available) {
+      } else if (requiresPasskeyVerification(pk) && !pk.available) {
         setGeoExtra({ message: "Passkeys are not available right now. Please contact the Warden." });
         setStage("passkey-unavailable");
       } else {
@@ -1486,13 +1506,13 @@ export function StudentAttendance() {
     (token: string) => {
       setQrToken(token);
       setPasskeyProof(null);
-      if (passkeyState?.required) {
+      if (requiresPasskeyVerification(passkeyState)) {
         setStage("verifying-passkey");
       } else {
         setStage("verifying");
       }
     },
-    [passkeyState?.required]
+    [passkeyState]
   );
 
   const handlePasskeyVerified = useCallback((proof: PasskeyProof) => {

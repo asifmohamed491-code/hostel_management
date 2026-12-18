@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist } from "serwist";
+import { NetworkOnly, Serwist } from "serwist";
 
 // Declares the value of `injectionPoint` to TypeScript. Serwist's build
 // step replaces `self.__SW_MANIFEST` with the real precache manifest
@@ -28,11 +28,16 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  // Runtime caching for everything requested after install: JS/CSS
-  // chunks, web fonts, images, and other static assets, using
-  // Serwist's recommended stale-while-revalidate / cache-first
-  // strategies per asset type.
-  runtimeCaching: defaultCache,
+  // Never cache live attendance or passkey API responses in the PWA service worker;
+  // cached status could serve stale passkey enforcement flags on mobile devices.
+  runtimeCaching: [
+    {
+      matcher: ({ sameOrigin, url: { pathname } }) =>
+        sameOrigin && (pathname.startsWith("/api/attendance/") || pathname.startsWith("/api/passkeys/")),
+      handler: new NetworkOnly({ networkTimeoutSeconds: 10 }),
+    },
+    ...defaultCache,
+  ],
   fallbacks: {
     entries: [
       {

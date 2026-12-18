@@ -5,6 +5,10 @@
 // Used by both Warden (to see current session) and Student (to check
 // if an active session exists before attempting to mark).
 import { NextRequest, NextResponse } from "next/server";
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" } as const;
 import { connectToDatabase } from "@/lib/mongodb";
 import "@/models/User";
 import { AttendanceSession } from "@/models/AttendanceSession";
@@ -52,12 +56,12 @@ export async function GET(request: NextRequest) {
   // ── Auth ──
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
   if (!token) {
-    return NextResponse.json({ message: "Not authenticated." }, { status: 401 });
+    return NextResponse.json({ message: "Not authenticated." }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const payload = verifyToken(token);
   if (!payload) {
-    return NextResponse.json({ message: "Session expired." }, { status: 401 });
+    return NextResponse.json({ message: "Session expired." }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   try {
@@ -103,7 +107,7 @@ export async function GET(request: NextRequest) {
             maxAccuracyMeters: HOSTEL_GEOFENCE.maxAccuracyMeters,
           },
         },
-        { status: 200 }
+        { status: 200, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -167,13 +171,13 @@ export async function GET(request: NextRequest) {
           maxAccuracyMeters: HOSTEL_GEOFENCE.maxAccuracyMeters,
         },
       },
-      { status: 200 }
+      { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
     console.error("Attendance status error:", error);
     return NextResponse.json(
       { message: "Something went wrong." },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

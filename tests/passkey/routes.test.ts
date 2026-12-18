@@ -627,23 +627,35 @@ describe("passkey HTTP API (Stage 2)", { skip: SKIP }, () => {
         const gpsBody = { latitude: 10.7335603, longitude: 78.5735318, accuracy: 10, qrToken };
 
         // 1. Enforcement OFF: marks attendance without passkey & emits ESP32 verified + Notification
+        //    (spoofed passkeyVerified: true from client must never mark passkeyVerified)
         process.env.PASSKEY_ENFORCEMENT = "off";
         const statusOff = await call(attendanceStatusGET, "/api/attendance/status", { token: enrolledToken });
         assert.equal(statusOff.status, 200);
+        assert.match(statusOff.headers.get("cache-control") ?? "", /no-store/);
         assert.equal(statusOff.json?.passkey.required, false);
 
-        const markOff = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: unenrolledToken, body: gpsBody });
+        const markOff = await call(attendanceMarkPOST, "/api/attendance/mark", {
+          method: "POST",
+          token: unenrolledToken,
+          body: { ...gpsBody, passkeyVerified: true },
+        });
         assert.equal(markOff.status, 201);
         assert.equal(markOff.json?.record.passkeyVerified, false);
         assert.equal(await Notification.countDocuments({ recipient: unenrolled._id }), 1);
         assert.equal(await QrScanEvent.countDocuments({ type: "verified" }), 1);
 
-        // 2. Enforcement ENROLLED: enrolled student cannot bypass, failed passkey creates NO record & NO ESP32 verified
+        // 2. Enforcement ENROLLED: enrolled student cannot bypass (even with spoofed passkeyVerified),
+        //    failed passkey creates NO record & NO ESP32 verified; unenrolled student bypasses only when policy allows
         process.env.PASSKEY_ENFORCEMENT = "enrolled";
         const statusEnrolled = await call(attendanceStatusGET, "/api/attendance/status", { token: enrolledToken });
         assert.equal(statusEnrolled.json?.passkey.required, true);
+        assert.equal(statusEnrolled.json?.passkey.enrollment, "approved");
 
-        const missingPasskey = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: enrolledToken, body: gpsBody });
+        const missingPasskey = await call(attendanceMarkPOST, "/api/attendance/mark", {
+          method: "POST",
+          token: enrolledToken,
+          body: { ...gpsBody, passkeyVerified: true },
+        });
         assert.equal(missingPasskey.status, 403);
         assert.equal(missingPasskey.json?.code, "PASSKEY_REQUIRED");
         assert.equal(await AttendanceRecord.countDocuments({ student: enrolled._id }), 0);
