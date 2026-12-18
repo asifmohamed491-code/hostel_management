@@ -6,15 +6,25 @@
 
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { WardenAttendanceStatsProvider } from "@/hooks/useWardenAttendanceStats";
+import { WardenAttendanceStatsProvider, useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
+import { ListSkeleton, LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import { WardenAttendanceCard } from "./WardenAttendanceCard";
+import { WardenReveal } from "./WardenMotion";
 
-export function WardenAttendance() {
+function AttendanceContent() {
   const router = useRouter();
+  const { isDashboardReady, error, refetch } = useWardenAttendanceStats();
+
+  if (!isDashboardReady) {
+    return (
+      <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+        {error ? <LoadError message={error} onRetry={() => void refetch()} /> : <ListSkeleton />}
+      </div>
+    );
+  }
 
   return (
-    <WardenAttendanceStatsProvider>
-      <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Back nav */}
       <button
         type="button"
@@ -39,7 +49,14 @@ export function WardenAttendance() {
       <div className="pb-4">
         <WardenAttendanceCard />
       </div>
-    </div>
+    </WardenReveal>
+  );
+}
+
+export function WardenAttendance() {
+  return (
+    <WardenAttendanceStatsProvider>
+      <AttendanceContent />
     </WardenAttendanceStatsProvider>
   );
 }

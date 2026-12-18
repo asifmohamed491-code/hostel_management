@@ -121,7 +121,7 @@ export function DayMenu({
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+    <div data-reveal-group className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
       {MEALS.map(({ id, label }) => {
         const meal = itemsFor(items, date, id);
         const Icon = ICONS[id];
@@ -142,7 +142,7 @@ export function DayMenu({
                 {special ? "Not served on this date." : "No items added."}
               </p>
             )}
-            <ul className="flex flex-col gap-2">
+            <ul data-rows className="flex flex-col gap-2">
               {meal.map((item) => (
                 <li key={item.id} className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2">
                   <div className="min-w-0 flex-1 break-words">
@@ -191,7 +191,7 @@ export function WeekMenu({
   onSelect: (date: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div data-rows className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {weekOf(date).map((day) => (
         <button
           key={day}

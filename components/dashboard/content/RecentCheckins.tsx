@@ -1,15 +1,11 @@
 "use client";
 
-import { useRef } from "react";
 import { Clock } from "lucide-react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
 import { useWardenAttendanceStats, type CheckinItem } from "@/hooks/useWardenAttendanceStats";
 
 export function RecentCheckins() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const hasAnimatedRef = useRef(false);
   const { stats } = useWardenAttendanceStats();
 
   // Deduplicate by record id and student name, maximum 3 items, no scrollbar
@@ -26,62 +22,13 @@ export function RecentCheckins() {
     }
   }
 
-  useGSAP(
-    () => {
-      const rows = containerRef.current
-        ? gsap.utils.toArray<HTMLElement>(".checkin-item", containerRef.current)
-        : [];
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      if (!rows.length) return;
-
-      if (prefersReducedMotion() || hasAnimatedRef.current) {
-        gsap.set(rows, { opacity: 1, x: 0, scale: 1 });
-        hasAnimatedRef.current = true;
-        return;
-      }
-
-      const tl = gsap.timeline({
-        defaults: { ease: "power2.out" },
-        scrollTrigger: {
-          trigger: containerRef.current,
-          scroller: scrollerEl,
-          start: "top 85%",
-          once: true,
-        },
-        onComplete: () => {
-          hasAnimatedRef.current = true;
-        },
-      });
-
-      // Step-by-Step Sequential Animation for Each User Row (Runs once on mount)
-      tl.fromTo(
-        rows,
-        {
-          opacity: 0,
-          x: -25,
-          scale: 0.95,
-        },
-        {
-          opacity: 1,
-          x: 0,
-          scale: 1,
-          duration: 0.5,
-          stagger: 0.1,
-        }
-      );
-    },
-    { scope: containerRef, dependencies: [checkins.length] }
-  );
-
   return (
     <DashboardCard
       title="Recent Check-ins"
       className="sa-dashboard-card sa-dashboard-card--mist flex h-full flex-col overflow-hidden"
       bodyClassName="flex flex-1 flex-col px-4 pb-4 pt-3 sm:px-5 overflow-hidden"
     >
-      <div ref={containerRef} className="flex flex-1 flex-col">
+      <div className="flex flex-1 flex-col">
         {/* Table Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
           <span>Student Name</span>
@@ -96,11 +43,11 @@ export function RecentCheckins() {
             <p className="text-[11px] text-slate-400">Check-ins will appear here as students mark attendance</p>
           </div>
         ) : (
-          <div className="flex flex-col justify-start gap-2 pt-2.5 pb-1">
+          <div data-rows className="flex flex-col justify-start gap-2 pt-2.5 pb-1">
             {checkins.map((item) => (
               <div
                 key={item.id}
-                className="checkin-item group flex items-center gap-3 rounded-xl p-2 transition-all duration-200 hover:bg-slate-50/80"
+                className="group flex items-center gap-3 rounded-xl p-2 transition-colors duration-200 hover:bg-slate-50/80"
               >
                 {/* Avatar */}
                 <InitialsAvatar initials={item.initials} size={36} />

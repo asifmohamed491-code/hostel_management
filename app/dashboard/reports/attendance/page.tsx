@@ -16,6 +16,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
+import { ReportSkeleton } from "@/components/dashboard/content/reports/ReportParts";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { cn } from "@/lib/cn";
 import { getAttendanceDate } from "@/lib/attendance-date";
 import {
@@ -50,7 +52,9 @@ export default function AttendanceReportPage() {
   const [blockSummary, setBlockSummary] = useState<AttendanceBlockSummary[]>([]);
   const [formattedDate, setFormattedDate] = useState<string>("");
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(""); // debounced copy of query
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(getTodayString());
 
@@ -76,12 +80,18 @@ export default function AttendanceReportPage() {
       console.error("Failed to load attendance report:", err);
     } finally {
       setLoading(false);
+      setLoadedOnce(true);
     }
   }, [dateFilter, statusFilter, search]);
 
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const handleExportPdf = () => {
     const dataToExport = allExportRecords.length > 0 ? allExportRecords : records;
@@ -101,8 +111,10 @@ export default function AttendanceReportPage() {
     );
   };
 
+  if (!loadedOnce) return <ReportSkeleton />;
+
   return (
-    <div className="flex w-full flex-col gap-5 pt-4 xl:gap-6 xl:pt-5 pb-10">
+    <WardenReveal className="flex w-full flex-col gap-5 pt-4 xl:gap-6 xl:pt-5 pb-10">
       {/* Back Button & Title */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -152,22 +164,22 @@ export default function AttendanceReportPage() {
       </div>
 
       {/* 4 Metric Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:gap-4">
         <div className="sa-dashboard-card rounded-[20px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-heading/50">Total Students</p>
-          <p className="mt-1 text-2xl font-bold text-heading">{summary.totalStudents}</p>
+          <p data-count className="mt-1 text-2xl font-bold text-heading">{summary.totalStudents}</p>
         </div>
         <div className="sa-dashboard-card rounded-[20px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Present</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600">{summary.present}</p>
+          <p data-count className="mt-1 text-2xl font-bold text-emerald-600">{summary.present}</p>
         </div>
         <div className="sa-dashboard-card rounded-[20px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-rose-500">Absent</p>
-          <p className="mt-1 text-2xl font-bold text-rose-500">{summary.absent}</p>
+          <p data-count className="mt-1 text-2xl font-bold text-rose-500">{summary.absent}</p>
         </div>
         <div className="sa-dashboard-card rounded-[20px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px] shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-primary">Overall Attendance %</p>
-          <p className="mt-1 text-2xl font-bold text-primary">{summary.overallAttendancePct}</p>
+          <p data-count className="mt-1 text-2xl font-bold text-primary">{summary.overallAttendancePct}</p>
         </div>
       </div>
 
@@ -189,7 +201,7 @@ export default function AttendanceReportPage() {
                   <th className="py-2 px-3 text-center">Attendance %</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-heading/[0.05] text-[13px]">
+              <tbody data-rows className="divide-y divide-heading/[0.05] text-[13px]">
                 {blockSummary.map((b) => (
                   <tr key={b.hostelBlock} className="transition-colors hover:bg-heading/[0.02]">
                     <td className="py-2.5 px-3 font-semibold text-heading">{b.hostelBlock}</td>
@@ -221,8 +233,8 @@ export default function AttendanceReportPage() {
             <input
               type="text"
               placeholder="Search by student name, register no, or room..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
               className="w-full bg-transparent text-[13px] font-medium text-heading placeholder:text-heading/35 focus:outline-none"
             />
           </div>
@@ -271,6 +283,7 @@ export default function AttendanceReportPage() {
           </span>
         </div>
 
+        <WardenSwap id={`${dateFilter}|${statusFilter}|${search}`} ready={!loading}>
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -298,7 +311,7 @@ export default function AttendanceReportPage() {
                   <th className="py-3 px-3 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-heading/[0.05]">
+              <tbody data-rows className="divide-y divide-heading/[0.05]">
                 {records.map((row, index) => {
                   const isPresent = row.status.toLowerCase() === "present";
                   return (
@@ -357,8 +370,9 @@ export default function AttendanceReportPage() {
             </table>
           </div>
         )}
+        </WardenSwap>
       </div>
-    </div>
+    </WardenReveal>
   );
 }
 

@@ -7,12 +7,17 @@
 // the mobile bottom nav — reads from the exact same role-based data with
 // no duplicated resolution logic.
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { UserRole } from "@/models/User";
 import { ROLE_NAV_SECTIONS, NAV_SECTIONS, type NavSection } from "@/lib/dashboard-nav";
 
-export function useRoleNavSections(): NavSection[] {
-  const { user } = useCurrentUser();
+export function useRoleNav(): { sections: NavSection[]; role: UserRole | null; loading: boolean } {
+  const { user, loading } = useCurrentUser();
   // Falls back to the existing Warden nav (today's default) until the
   // current user loads, so nothing shifts or flashes for the common case
   // — same behavior the Sidebar already had.
-  return user ? ROLE_NAV_SECTIONS[user.role] : NAV_SECTIONS;
+  return { sections: user ? ROLE_NAV_SECTIONS[user.role] : NAV_SECTIONS, role: user?.role ?? null, loading };
+}
+
+export function useRoleNavSections(): NavSection[] {
+  return useRoleNav().sections;
 }

@@ -23,6 +23,7 @@ import {
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
+import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
 import { fetchRule, useWardenRules, type Failure } from "@/hooks/useRules";
 import { cn } from "@/lib/cn";
 import { categoryLabel, formatUpdated, type Rule } from "@/lib/rules";
@@ -144,7 +145,7 @@ export function WardenRules() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Create and manage the hostel rules shown to all students.">
         <button type="button" className={`${PRIMARY} mt-3 sm:hidden`} onClick={() => setDialog({ type: "form" })}>
           <Plus className="h-4 w-4" />
@@ -153,7 +154,7 @@ export function WardenRules() {
       </PageHeader>
       {error && <LoadError message={error} onRetry={reload} />}
 
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {cards.map(({ label, value, caption, Icon }) => (
           <div key={label} className="sa-dashboard-card sa-dashboard-card--stat rounded-[22px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px]">
             <div className="flex items-center justify-between gap-2">
@@ -162,7 +163,7 @@ export function WardenRules() {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-heading">{value}</p>
+            <p data-count className="mt-2 text-2xl font-bold text-heading">{value}</p>
             <p className="text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -204,13 +205,14 @@ export function WardenRules() {
           </button>
         </div>
 
-        <div aria-live="polite" className={ready ? "" : "opacity-60 transition-opacity"}>
+        <div aria-live="polite">
+        <WardenSwap id={`${data.page}|${search}|${filters.category}|${filters.status}`} ready={ready} className={ready ? "" : "opacity-60 transition-opacity"}>
           {summary.total === 0 ? (
             <p className="py-10 text-center text-[13px] font-medium text-heading/50">No rules yet. Use Add Rule to create the first one.</p>
           ) : rules.length === 0 ? (
             <p className="py-10 text-center text-[13px] font-medium text-heading/50">No rules match your search or filters.</p>
           ) : (
-            <ul className="flex flex-col gap-2.5">
+            <ul data-rows className="flex flex-col gap-2.5">
               {rules.map((rule) => {
                 const Icon = CATEGORY_ICONS[rule.category];
                 const date = effective(rule);
@@ -261,6 +263,7 @@ export function WardenRules() {
               })}
             </ul>
           )}
+        </WardenSwap>
         </div>
 
         {data.totalPages > 1 && (
@@ -319,6 +322,6 @@ export function WardenRules() {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </div>
+    </WardenReveal>
   );
 }

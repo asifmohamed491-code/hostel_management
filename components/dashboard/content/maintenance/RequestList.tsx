@@ -40,7 +40,7 @@ export function RequestList({ requests, variant, onView }: { requests: MaintRequ
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {requests.map((r) => (
               <tr key={r.id} className="group">
                 <td className={cn(CELL, "rounded-l-2xl border-l font-semibold text-primary", r.priority === "urgent" && "border-l-4 border-l-red-400")}>{r.id}</td>
@@ -77,7 +77,7 @@ export function RequestList({ requests, variant, onView }: { requests: MaintRequ
         </table>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {requests.map((r) => (
           <li key={r.id} className={cn("sa-student-action-btn flex flex-col gap-2 rounded-2xl border bg-white/80 p-3.5 backdrop-blur-md", r.priority === "urgent" ? "border-red-300" : "border-slate-200/80")}>
             <div className="flex items-center justify-between gap-2">

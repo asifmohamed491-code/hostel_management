@@ -1,9 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
 import {
   ExportExcelIcon,
   ExportPdfIcon,
@@ -64,9 +63,9 @@ function ActionCell({
       onClick={() => onActionClick(action.id)}
       disabled={isLoading}
       className={
-        "quick-action-btn group relative flex w-full items-center gap-2.5 sm:gap-3.5 rounded-2xl " +
+        "group relative flex w-full items-center gap-2.5 sm:gap-3.5 rounded-2xl " +
         "sa-student-action-btn border border-slate-200/80 bg-white/80 p-2.5 sm:p-3.5 text-left backdrop-blur-md " +
-        "shadow-xs transition-all duration-300 ease-out " +
+        "shadow-xs transition-[transform,box-shadow,border-color,background-color] duration-300 ease-out " +
         (isLoading
           ? "cursor-default border-primary/40 bg-white shadow-sm "
           : "hover:-translate-y-1 hover:border-primary/40 hover:bg-white hover:shadow-lg hover:shadow-primary/10 active:scale-[0.98] cursor-pointer ") +
@@ -110,53 +109,12 @@ function ActionCell({
 }
 
 export function QuickActionsPanel() {
-  const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   const [isGeneratingQR, setIsGeneratingQR] = useState(false);
   const [isOpeningReport, setIsOpeningReport] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
-
-  useGSAP(
-    () => {
-      const buttons = containerRef.current
-        ? gsap.utils.toArray<HTMLElement>(".quick-action-btn", containerRef.current)
-        : [];
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      if (prefersReducedMotion()) {
-        gsap.set(buttons, { opacity: 1, y: 0, scale: 1 });
-        return;
-      }
-
-      // Staggered Pop-In Animation for 4 Action Buttons
-      gsap.fromTo(
-        buttons,
-        {
-          opacity: 0,
-          y: 20,
-          scale: 0.9,
-        },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: "back.out(1.4)",
-          scrollTrigger: {
-            trigger: containerRef.current,
-            scroller: scrollerEl,
-            start: "top 85%",
-            once: true,
-          },
-        }
-      );
-    },
-    { scope: containerRef }
-  );
 
   const getIsLoading = (id: string) => {
     switch (id) {
@@ -247,7 +205,7 @@ export function QuickActionsPanel() {
       className="sa-dashboard-card sa-dashboard-card--lilac flex h-full flex-col"
       bodyClassName="flex flex-1 flex-col px-3.5 pb-4 pt-3 sm:px-5 sm:pb-5"
     >
-      <div ref={containerRef} className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5">
+      <div data-rows className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5">
         {QUICK_ACTIONS.map((action) => (
           <ActionCell
             key={action.id}

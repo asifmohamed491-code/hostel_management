@@ -27,7 +27,7 @@ export function WardenFeedbackList({ entries, onView }: { entries: FoodFeedback[
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {entries.map((f) => (
               <tr key={f.id} className="group">
                 <td className={cn(CELL, "rounded-l-2xl border-l")}>
@@ -58,7 +58,7 @@ export function WardenFeedbackList({ entries, onView }: { entries: FoodFeedback[
         </table>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {entries.map((f) => (
           <li
             key={f.id}

@@ -34,13 +34,16 @@ export function WardenAttendanceCard() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState<Date>(() => new Date());
 
-  // 1-second interval ticker for live client expiry reflection
+  // Re-render once, at the moment the session expires
+  const expiresAt = session?.expiresAt;
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    setNow(new Date());
+    if (!expiresAt) return;
+    const remaining = new Date(expiresAt).getTime() - Date.now();
+    if (!(remaining > 0)) return;
+    const timer = setTimeout(() => setNow(new Date()), remaining + 50);
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
 
   const isExpired = Boolean(
     session?.expired ||
@@ -204,7 +207,7 @@ export function WardenAttendanceCard() {
           </div>
 
           {/* Session details */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div data-rows className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <DetailRow
               icon={CalendarDays}
               label="Date"
@@ -228,7 +231,7 @@ export function WardenAttendanceCard() {
           </div>
 
           {/* Status checks */}
-          <div className="flex flex-wrap gap-2.5 pt-1">
+          <div data-rows className="flex flex-wrap gap-2.5 pt-1">
             <StatusBadge text="Token Active" active={!isExpired} />
             <StatusBadge text="Valid for Today" active={!isExpired} />
             <StatusBadge text="Ready for Student Verification" active={!isExpired} />

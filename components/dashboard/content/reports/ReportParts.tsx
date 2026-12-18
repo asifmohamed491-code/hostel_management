@@ -76,7 +76,7 @@ export interface Stat {
 
 export function StatCards({ stats, columns = "xl:grid-cols-6" }: { stats: Stat[]; columns?: string }) {
   return (
-    <div className={`grid grid-cols-2 gap-3.5 md:grid-cols-3 ${columns}`}>
+    <div data-reveal-group className={`grid grid-cols-2 gap-3.5 md:grid-cols-3 ${columns}`}>
       {stats.map(({ label, value, caption, Icon }) => (
         <div key={label} className="sa-dashboard-card sa-dashboard-card--stat rounded-[22px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px]">
           <div className="flex items-center justify-between gap-2">
@@ -85,7 +85,7 @@ export function StatCards({ stats, columns = "xl:grid-cols-6" }: { stats: Stat[]
               <Icon className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-2 text-2xl font-bold text-heading">{value}</p>
+          <p data-count className="mt-2 text-2xl font-bold text-heading">{value}</p>
           <p className="text-[12px] font-medium text-heading/50">{caption}</p>
         </div>
       ))}

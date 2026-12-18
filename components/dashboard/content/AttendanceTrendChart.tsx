@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
+import { useState } from "react";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { useWardenAttendanceStats } from "@/hooks/useWardenAttendanceStats";
 
@@ -37,10 +36,6 @@ function buildPaths(points: Point[]) {
 }
 
 export function AttendanceTrendChart() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const pathRef = useRef<SVGPathElement>(null);
-  const areaRef = useRef<SVGPathElement>(null);
-  const hasAnimatedRef = useRef(false);
   const [activePoint, setActivePoint] = useState<{ x: number; y: number; value: number; label: string } | null>(null);
 
   const { stats } = useWardenAttendanceStats();
@@ -59,80 +54,13 @@ export function AttendanceTrendChart() {
 
   const { linePath, areaPath } = buildPaths(points);
 
-  useGSAP(
-    () => {
-      const line = pathRef.current;
-      const area = areaRef.current;
-      const dots = containerRef.current
-        ? gsap.utils.toArray<HTMLElement>(".chart-dot", containerRef.current)
-        : [];
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      if (!line || !area || points.length === 0) return;
-
-      const length = line.getTotalLength();
-
-      if (prefersReducedMotion() || hasAnimatedRef.current) {
-        gsap.set(line, { strokeDasharray: length, strokeDashoffset: 0 });
-        gsap.set(area, { opacity: 1 });
-        gsap.set(dots, { scale: 1, opacity: 1 });
-        hasAnimatedRef.current = true;
-        return;
-      }
-
-      gsap.set(line, {
-        strokeDasharray: length,
-        strokeDashoffset: length,
-      });
-      gsap.set(area, { opacity: 0 });
-      gsap.set(dots, { scale: 0, opacity: 0 });
-
-      const tl = gsap.timeline({
-        defaults: { ease: "power2.out" },
-        scrollTrigger: {
-          trigger: containerRef.current,
-          scroller: scrollerEl,
-          start: "top 85%",
-          once: true,
-        },
-        onComplete: () => {
-          hasAnimatedRef.current = true;
-        },
-      });
-
-      tl.to(line, {
-        strokeDashoffset: 0,
-        duration: 1.4,
-        ease: "power3.inOut",
-      })
-      .to(
-        area,
-        { opacity: 1, duration: 0.6 },
-        "-=0.6"
-      )
-      .to(
-        dots,
-        {
-          scale: 1,
-          opacity: 1,
-          duration: 0.4,
-          stagger: 0.08,
-          ease: "back.out(1.7)",
-        },
-        "-=0.4"
-      );
-    },
-    { scope: containerRef, dependencies: [data] }
-  );
-
   return (
     <DashboardCard
       title="Attendance Trend Chart"
       className="sa-dashboard-card sa-dashboard-card--pearl flex h-full flex-col min-h-[280px]"
       bodyClassName="sa-chart-body flex flex-1 flex-col px-4 pb-5 pt-4 sm:px-6"
     >
-      <div ref={containerRef} className="relative flex flex-1 gap-3">
+      <div className="relative flex flex-1 gap-3">
         {/* Y-Axis Labels */}
         <div className="flex flex-col justify-between py-2 text-[10px] font-semibold text-slate-400 select-none sm:text-[11.5px]">
           <span>100</span>
@@ -170,12 +98,12 @@ export function AttendanceTrendChart() {
             ))}
 
             {/* Gradient Area Fill */}
-            {areaPath && <path ref={areaRef} d={areaPath} fill="url(#trendFill)" />}
+            {areaPath && <path data-fade d={areaPath} fill="url(#trendFill)" />}
 
             {/* Smooth Trend Line */}
             {linePath && (
               <path
-                ref={pathRef}
+                data-draw
                 d={linePath}
                 fill="none"
                 stroke="#7c5cd6"
@@ -187,7 +115,7 @@ export function AttendanceTrendChart() {
 
             {/* Interactive Data Point Dots */}
             {points.map((p, i) => (
-              <g key={i} className="chart-dot cursor-pointer">
+              <g key={i} data-fade className="cursor-pointer">
                 <circle
                   cx={p.x}
                   cy={p.y}
