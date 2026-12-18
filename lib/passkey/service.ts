@@ -39,7 +39,7 @@ import {
   verifyAssertion,
   verifyRegistration,
 } from "@/lib/passkey/webauthn";
-import { evaluateBackupPolicy } from "@/lib/passkey/backup-policy";
+import { evaluateBackupPolicy, restrictTransportsForPolicy } from "@/lib/passkey/backup-policy";
 import { applyVerifiedAssertion } from "@/lib/passkey/credential-store";
 import { statusPatch } from "@/lib/passkey/credential-status";
 import { recordAudit } from "@/lib/passkey/audit";
@@ -340,17 +340,27 @@ export async function finishRegistration(input: {
   if (!verified.ok) throw await failed(verified.reason, verified.detail);
   const { credential } = verified;
 
-  // 4. Backup-eligibility policy (default "flag": record + surface, never block).
+  // 4. Backup-eligibility / single-device policy (default "flag": record + surface, never block).
   const policy = evaluateBackupPolicy(getBackupPolicy().policy, {
+    deviceType: credential.deviceType,
     backupEligible: credential.backupEligible,
     backedUp: credential.backedUp,
   });
   if (!policy.allowed) {
-    await recordAudit({ event: "registration_failed", ...base, reason: policy.reason, meta: { backupEligible: true } });
+    await recordAudit({
+      event: "registration_failed",
+      ...base,
+      reason: policy.reason,
+      meta: {
+        deviceType: credential.deviceType,
+        backupEligible: credential.backupEligible,
+        backedUp: credential.backedUp,
+      },
+    });
     throw new PasskeyServiceError(
       "REGISTRATION_POLICY",
       400,
-      "This phone's passkey can be copied to other devices, which this hostel does not allow. Please ask the Warden for help."
+      "This phone's passkey is synced or backed up across devices, which is not permitted under single-device policy. Please ask your Warden for help."
     );
   }
 
@@ -417,7 +427,9 @@ async function loadCredential(credentialId: string) {
   if (!isObjectIdString(credentialId)) {
     throw new PasskeyServiceError("CREDENTIAL_NOT_FOUND", 404, "Credential not found.");
   }
-  const credential = await PasskeyCredential.findById(credentialId).select("student status").lean();
+  const credential = await PasskeyCredential.findById(credentialId)
+    .select("student status deviceType backupEligible backedUp")
+    .lean();
   if (!credential) throw new PasskeyServiceError("CREDENTIAL_NOT_FOUND", 404, "Credential not found.");
   return credential;
 }
@@ -425,6 +437,20 @@ async function loadCredential(credentialId: string) {
 export async function approveCredential(input: { credentialId: string; actorId: string; ctx?: ActionContext; now?: Date }) {
   const credential = await loadCredential(input.credentialId);
   assertNotSelf(input.actorId, credential.student);
+
+  const policyCheck = evaluateBackupPolicy(getBackupPolicy().policy, {
+    deviceType: credential.deviceType,
+    backupEligible: Boolean(credential.backupEligible),
+    backedUp: Boolean(credential.backedUp),
+  });
+  if (!policyCheck.allowed) {
+    throw new PasskeyServiceError(
+      "REGISTRATION_POLICY",
+      409,
+      "This pending passkey is synced or backed up across devices and cannot be approved under strict single-device policy. Reject it and ask the student to register a single-device passkey."
+    );
+  }
+
   const at = input.now ?? new Date();
 
   const patch = statusPatch("approved");
@@ -809,7 +835,7 @@ export async function startAttendanceAuthentication(input: {
   await getStudent(input.studentId);
 
   const active = await PasskeyCredential.findOne({ student: input.studentId, active: true })
-    .select("credentialId transports status")
+    .select("credentialId transports status deviceType backupEligible backedUp")
     .lean();
 
   if (!active) {
@@ -832,9 +858,44 @@ export async function startAttendanceAuthentication(input: {
     );
   }
 
+  const backupMode = getBackupPolicy().policy;
+  const storedPolicy = evaluateBackupPolicy(backupMode, {
+    deviceType: active.deviceType,
+    backupEligible: Boolean(active.backupEligible),
+    backedUp: Boolean(active.backedUp),
+  });
+  if (!storedPolicy.allowed) {
+    await recordAudit({
+      event: "attendance_rejected",
+      student: input.studentId,
+      actor: input.studentId,
+      actorRole: "student",
+      credential: active._id,
+      attendanceSession: input.attendanceSessionId,
+      reason: "stored_credential_policy_violation",
+      meta: {
+        deviceType: active.deviceType,
+        backupEligible: Boolean(active.backupEligible),
+        backedUp: Boolean(active.backedUp),
+      },
+      ip: input.ctx?.ip,
+      userAgent: input.ctx?.userAgent,
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "Your registered passkey is synced or backed up, which is not permitted under single-device policy. Please ask your Warden to authorize a replacement passkey on your primary device."
+    );
+  }
+
   const options = await buildAuthenticationOptions({
     config,
-    allowCredentials: [{ credentialId: active.credentialId, transports: active.transports }],
+    allowCredentials: [
+      {
+        credentialId: active.credentialId,
+        transports: restrictTransportsForPolicy(active.transports, backupMode),
+      },
+    ],
   });
 
   // Supersede older unconsumed authentication challenges for this student + session.
@@ -956,6 +1017,31 @@ export async function verifyAttendanceAssertion(input: {
     throw new PasskeyServiceError("RATE_LIMITED", 429, "Too many passkey verification attempts. Please wait a moment and try again.");
   }
 
+  const backupMode = getBackupPolicy().policy;
+  const storedPolicy = evaluateBackupPolicy(backupMode, {
+    deviceType: approved.deviceType,
+    backupEligible: Boolean(approved.backupEligible),
+    backedUp: Boolean(approved.backedUp),
+  });
+  if (!storedPolicy.allowed) {
+    await recordAudit({
+      event: "attendance_rejected",
+      ...baseAudit,
+      credential: approved._id,
+      reason: "stored_credential_policy_violation",
+      meta: {
+        deviceType: approved.deviceType,
+        backupEligible: Boolean(approved.backupEligible),
+        backedUp: Boolean(approved.backedUp),
+      },
+    });
+    throw new PasskeyServiceError(
+      "PASSKEY_VERIFICATION_FAILED",
+      403,
+      "Your registered passkey is synced or backed up, which is not permitted under single-device policy. Please ask your Warden to authorize a replacement passkey on your primary device."
+    );
+  }
+
   if (!input.passkey || typeof input.passkey !== "object") {
     throw new PasskeyServiceError(
       "PASSKEY_REQUIRED",
@@ -1022,7 +1108,8 @@ export async function verifyAttendanceAssertion(input: {
     );
   }
 
-  const backupPolicy = evaluateBackupPolicy(getBackupPolicy().policy, {
+  const backupPolicy = evaluateBackupPolicy(backupMode, {
+    deviceType: verified.assertion.deviceType,
     backupEligible: verified.assertion.backupEligible,
     backedUp: verified.assertion.backedUp,
   });
@@ -1032,11 +1119,16 @@ export async function verifyAttendanceAssertion(input: {
       ...baseAudit,
       credential: approved._id,
       reason: backupPolicy.reason,
+      meta: {
+        deviceType: verified.assertion.deviceType,
+        backupEligible: verified.assertion.backupEligible,
+        backedUp: verified.assertion.backedUp,
+      },
     });
     throw new PasskeyServiceError(
       "PASSKEY_VERIFICATION_FAILED",
       403,
-      "This passkey can be synced across devices, which is not permitted by hostel policy."
+      "This passkey is synced or backed up across devices, which is not permitted under single-device policy. Please ask your Warden to authorize a replacement passkey on your primary device."
     );
   }
 
@@ -1044,8 +1136,10 @@ export async function verifyAttendanceAssertion(input: {
     credentialDocId: approved._id.toString(),
     expectedCounter: approved.counter,
     newCounter: verified.assertion.newCounter,
+    deviceType: verified.assertion.deviceType,
     backedUp: verified.assertion.backedUp,
     flags: backupPolicy.flags,
+    requireStrictSingleDevice: backupMode === "enforce",
     now: at,
   });
 

@@ -673,6 +673,13 @@ function PasskeyVerifyStage({
           });
           return;
         }
+        if (optsRes.code === "PASSKEY_VERIFICATION_FAILED" && /replacement/i.test(optsRes.message)) {
+          onAbortStage("passkey-not-ready", undefined, {
+            title: "Replacement Passkey Required",
+            message: optsRes.message,
+          });
+          return;
+        }
         setLocalError({ message: optsRes.message });
         return;
       }
@@ -879,7 +886,14 @@ function VerifyingStage({
         } else if (data?.code === "PASSKEY_REQUIRED") {
           report("verifying-passkey");
         } else if (data?.code === "PASSKEY_VERIFICATION_FAILED") {
-          report("passkey-failed", undefined, { message: data?.message });
+          if (/replacement/i.test(String(data?.message ?? ""))) {
+            report("passkey-not-ready", undefined, {
+              title: "Replacement Passkey Required",
+              message: data?.message,
+            });
+          } else {
+            report("passkey-failed", undefined, { message: data?.message });
+          }
         } else {
           report("error");
         }

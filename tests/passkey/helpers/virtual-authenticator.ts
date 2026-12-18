@@ -29,6 +29,8 @@ export interface VirtualAuthenticatorOptions {
   counter?: number;
   /** Authenticators that never count always report 0 (many platform authenticators). */
   zeroCounter?: boolean;
+  /** WebAuthn transport hints reported during registration (default ["internal"]). */
+  transports?: string[];
 }
 
 export interface CeremonyOverrides {
@@ -40,6 +42,9 @@ export interface CeremonyOverrides {
   clientDataType?: string;
   /** Force a specific counter value in the assertion. */
   counter?: number;
+  /** Override BE/BS flags for this ceremony only (e.g., simulate backup state flipping later). */
+  backupEligible?: boolean;
+  backedUp?: boolean;
   /** Sign with a different private key (simulates a forged assertion). */
   signWith?: crypto.KeyObject;
 }
@@ -57,12 +62,12 @@ export class VirtualAuthenticator {
     return b64u(this.credentialId);
   }
 
-  private flags(o: { up?: boolean; uv?: boolean; attested?: boolean }): number {
+  private flags(o: { up?: boolean; uv?: boolean; attested?: boolean; be?: boolean; bs?: boolean }): number {
     let flags = 0;
     if (o.up ?? true) flags |= FLAG_UP;
     if (o.uv ?? true) flags |= FLAG_UV;
-    if (this.options.backupEligible) flags |= FLAG_BE;
-    if (this.options.backedUp) flags |= FLAG_BS;
+    if (o.be ?? this.options.backupEligible) flags |= FLAG_BE;
+    if (o.bs ?? this.options.backedUp) flags |= FLAG_BS;
     if (o.attested) flags |= FLAG_AT;
     return flags;
   }
@@ -106,9 +111,11 @@ export class VirtualAuthenticator {
       this.credentialId,
       this.cosePublicKey(),
     ]);
-    const authData = Buffer.concat([
+      const authData = Buffer.concat([
       rpIdHash,
-      Buffer.from([this.flags({ up: o.userPresent, uv: o.userVerified, attested: true })]),
+      Buffer.from([
+        this.flags({ up: o.userPresent, uv: o.userVerified, attested: true, be: o.backupEligible, bs: o.backedUp }),
+      ]),
       this.counterBuffer(this.options.zeroCounter ? 0 : this.counter),
       credentialData,
     ]);
@@ -127,7 +134,7 @@ export class VirtualAuthenticator {
       response: {
         clientDataJSON: b64u(this.clientData(o.clientDataType ?? "webauthn.create", o)),
         attestationObject: b64u(attestationObject),
-        transports: ["internal"],
+        transports: (this.options.transports ?? ["internal"]) as RegistrationResponseJSON["response"]["transports"],
       },
       clientExtensionResults: {},
       authenticatorAttachment: "platform",
@@ -143,7 +150,7 @@ export class VirtualAuthenticator {
 
     const authData = Buffer.concat([
       sha256(o.rpId ?? this.options.rpId),
-      Buffer.from([this.flags({ up: o.userPresent, uv: o.userVerified })]),
+      Buffer.from([this.flags({ up: o.userPresent, uv: o.userVerified, be: o.backupEligible, bs: o.backedUp })]),
       this.counterBuffer(counterValue),
     ]);
     const clientDataJSON = this.clientData(o.clientDataType ?? "webauthn.get", o);

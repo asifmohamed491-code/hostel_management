@@ -15,28 +15,71 @@
 import type { BackupPolicy } from "@/lib/passkey/config";
 
 export type BackupFlag = "BACKUP_ELIGIBLE" | "BACKED_UP";
+export type CredentialDeviceType = "singleDevice" | "multiDevice";
 
 export interface BackupPolicyResult {
   allowed: boolean;
   flags: BackupFlag[];
   /** Machine-readable reason, set only when `allowed` is false. */
-  reason?: "BACKUP_ELIGIBLE_NOT_ALLOWED";
+  reason?:
+    | "BACKUP_ELIGIBLE_NOT_ALLOWED"
+    | "BACKED_UP_NOT_ALLOWED"
+    | "MULTI_DEVICE_NOT_ALLOWED";
+}
+
+export function isStrictSingleDevice(state: {
+  deviceType?: CredentialDeviceType | string;
+  backupEligible: boolean;
+  backedUp: boolean;
+}): boolean {
+  const isSingleDevice = state.deviceType === undefined || state.deviceType === "singleDevice";
+  return isSingleDevice && !state.backupEligible && !state.backedUp;
+}
+
+/**
+ * Under strict single-device enforcement, omit cross-device `hybrid` transport so
+ * other browsers/phones are instructed to use local `internal` platform keys only.
+ */
+export function restrictTransportsForPolicy(
+  transports: string[] | undefined,
+  policy: BackupPolicy
+): string[] {
+  const list = transports ?? [];
+  if (policy !== "enforce") {
+    return list;
+  }
+  const withoutHybrid = list.filter((t) => t === "internal");
+  return withoutHybrid.length > 0 ? withoutHybrid : ["internal"];
 }
 
 export function evaluateBackupPolicy(
   policy: BackupPolicy,
-  state: { backupEligible: boolean; backedUp: boolean }
+  state: {
+    deviceType?: CredentialDeviceType | string;
+    backupEligible: boolean;
+    backedUp: boolean;
+  }
 ): BackupPolicyResult {
   if (policy === "off") {
     return { allowed: true, flags: [] };
   }
 
   const flags: BackupFlag[] = [];
-  if (state.backupEligible) flags.push("BACKUP_ELIGIBLE");
+  if (state.backupEligible || state.deviceType === "multiDevice") {
+    flags.push("BACKUP_ELIGIBLE");
+  }
   if (state.backedUp) flags.push("BACKED_UP");
 
-  if (policy === "enforce" && state.backupEligible) {
-    return { allowed: false, flags, reason: "BACKUP_ELIGIBLE_NOT_ALLOWED" };
+  if (policy === "enforce") {
+    if (state.backupEligible) {
+      return { allowed: false, flags, reason: "BACKUP_ELIGIBLE_NOT_ALLOWED" };
+    }
+    if (state.deviceType !== undefined && state.deviceType !== "singleDevice") {
+      return { allowed: false, flags, reason: "MULTI_DEVICE_NOT_ALLOWED" };
+    }
+    if (state.backedUp) {
+      return { allowed: false, flags, reason: "BACKED_UP_NOT_ALLOWED" };
+    }
   }
   return { allowed: true, flags };
 }

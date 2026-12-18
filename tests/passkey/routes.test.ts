@@ -733,11 +733,47 @@ describe("passkey HTTP API (Stage 2)", { skip: SKIP }, () => {
         const revMark = await call(attendanceMarkPOST, "/api/attendance/mark", { method: "POST", token: revToken, body: gpsBody });
         assert.equal(revMark.status, 403);
         assert.equal(revMark.json?.code, "PASSKEY_NOT_ENROLLED");
+
+        // 4. Strict single-device BE policy under HTTP: synced key registered under 'flag' is rejected once 'enforce' is active
+        process.env.PASSKEY_BE_POLICY = "flag";
+        process.env.PASSKEY_ENFORCEMENT = "enrolled";
+        const syncedStudent = await makeUser("student");
+        const syncedToken = tokenFor(syncedStudent);
+        const syncedPhone = new VirtualAuthenticator({
+          rpId: RP_ID,
+          origin: ORIGIN,
+          backupEligible: true,
+          backedUp: true,
+          transports: ["hybrid", "internal"],
+        });
+        await call(authorizePOST, "/x", { method: "POST", token: wardenToken, body: { idVerified: true } }, { studentId: syncedStudent._id.toString() });
+        const syncedRegOpts = await call(registerOptionsPOST, "/x", { method: "POST", token: syncedToken });
+        const syncedRegVer = await call(registerVerifyPOST, "/x", {
+          method: "POST",
+          token: syncedToken,
+          body: {
+            challengeId: syncedRegOpts.json?.challengeId,
+            response: syncedPhone.createRegistration({ challenge: syncedRegOpts.json?.options.challenge }),
+          },
+        });
+        await call(approvePOST, "/x", { method: "POST", token: wardenToken }, { credentialId: syncedRegVer.json?.credential.id });
+
+        process.env.PASSKEY_BE_POLICY = "enforce";
+        const syncedAuthOpts = await call(authenticateOptionsPOST, "/api/passkeys/authenticate/options", {
+          method: "POST",
+          token: syncedToken,
+          body: { qrToken },
+        });
+        assert.equal(syncedAuthOpts.status, 403);
+        assert.equal(syncedAuthOpts.json?.code, "PASSKEY_VERIFICATION_FAILED");
+        assert.match(syncedAuthOpts.json?.message ?? "", /replacement/i);
+        assert.equal(await AttendanceRecord.countDocuments({ student: syncedStudent._id }), 0);
       } finally {
         for (const [k, v] of Object.entries(savedEnv)) {
           if (v === undefined) delete process.env[k];
           else process.env[k] = v;
         }
+        delete process.env.PASSKEY_BE_POLICY;
       }
     });
   });

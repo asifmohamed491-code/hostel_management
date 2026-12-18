@@ -21,7 +21,7 @@ import {
   verifyRegistration,
   type StoredCredential,
 } from "../../lib/passkey/webauthn";
-import { evaluateBackupPolicy } from "../../lib/passkey/backup-policy";
+import { evaluateBackupPolicy, restrictTransportsForPolicy } from "../../lib/passkey/backup-policy";
 import { canTransition, isActiveStatus, statusPatch, CREDENTIAL_STATUSES } from "../../lib/passkey/credential-status";
 import { base64UrlToBytes, bytesToBase64Url, isBase64Url } from "../../lib/passkey/encoding";
 import { sanitizeAuditInput, sanitizeAuditMeta } from "../../lib/passkey/audit";
@@ -398,12 +398,44 @@ describe("backup-eligibility policy", () => {
     }
   });
 
-  test("enforce: rejects every backup-eligible credential, accepts device-bound ones", () => {
-    assert.equal(evaluateBackupPolicy("enforce", { backupEligible: false, backedUp: false }).allowed, true);
-    const blocked = evaluateBackupPolicy("enforce", { backupEligible: true, backedUp: false });
+  test("enforce: rejects every backup-eligible, multi-device, or backed-up credential; accepts singleDevice", () => {
+    assert.equal(
+      evaluateBackupPolicy("enforce", { deviceType: "singleDevice", backupEligible: false, backedUp: false }).allowed,
+      true
+    );
+    const blocked = evaluateBackupPolicy("enforce", {
+      deviceType: "multiDevice",
+      backupEligible: true,
+      backedUp: false,
+    });
     assert.equal(blocked.allowed, false);
     assert.equal(blocked.reason, "BACKUP_ELIGIBLE_NOT_ALLOWED");
-    assert.equal(evaluateBackupPolicy("enforce", { backupEligible: true, backedUp: true }).allowed, false);
+    assert.equal(
+      evaluateBackupPolicy("enforce", { deviceType: "multiDevice", backupEligible: true, backedUp: true }).allowed,
+      false
+    );
+
+    const multiOnly = evaluateBackupPolicy("enforce", {
+      deviceType: "multiDevice",
+      backupEligible: false,
+      backedUp: false,
+    });
+    assert.equal(multiOnly.allowed, false);
+    assert.equal(multiOnly.reason, "MULTI_DEVICE_NOT_ALLOWED");
+
+    const backedOnly = evaluateBackupPolicy("enforce", {
+      deviceType: "singleDevice",
+      backupEligible: false,
+      backedUp: true,
+    });
+    assert.equal(backedOnly.allowed, false);
+    assert.equal(backedOnly.reason, "BACKED_UP_NOT_ALLOWED");
+  });
+
+  test("restrictTransportsForPolicy excludes hybrid under enforce and preserves transports under flag", () => {
+    assert.deepEqual(restrictTransportsForPolicy(["hybrid", "internal"], "enforce"), ["internal"]);
+    assert.deepEqual(restrictTransportsForPolicy(["hybrid"], "enforce"), ["internal"]);
+    assert.deepEqual(restrictTransportsForPolicy(["hybrid", "internal"], "flag"), ["hybrid", "internal"]);
   });
 
   test("off: no evaluation and no flags", () => {

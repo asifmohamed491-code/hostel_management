@@ -421,6 +421,33 @@ describe("passkey service (Stage 2)", { skip: SKIP }, () => {
       assert.equal(ok.status, "pending_approval");
     });
 
+    test("backup policy 'enforce' rejects a backed-up-only credential and blocks approving legacy synced pending credentials", async () => {
+      process.env.PASSKEY_BE_POLICY = "flag";
+      const legacyStudent = await makeUser("student");
+      const { credential } = await register(legacyStudent, warden, newPhone({ backupEligible: true, backedUp: true }));
+
+      process.env.PASSKEY_BE_POLICY = "enforce";
+      await expectError(
+        service.approveCredential({ credentialId: credential.id, actorId: id(warden) }),
+        "REGISTRATION_POLICY"
+      );
+      assert.equal((await PasskeyCredential.findById(credential.id).lean())?.status, "pending_approval");
+
+      const strictStudent = await makeUser("student");
+      await authorize(strictStudent, warden);
+      const started = await service.startRegistration({ studentId: id(strictStudent) });
+      await expectError(
+        service.finishRegistration({
+          studentId: id(strictStudent),
+          challengeId: started.challengeId,
+          response: newPhone({ backupEligible: false, backedUp: true }).createRegistration({
+            challenge: started.options.challenge,
+          }),
+        }),
+        "REGISTRATION_POLICY"
+      );
+    });
+
     test("a student who already holds a credential cannot start another registration", async () => {
       const student = await makeUser("student");
       await register(student, warden);
@@ -989,6 +1016,111 @@ describe("passkey service (Stage 2)", { skip: SKIP }, () => {
         { required: false, verified: false }
       );
       delete process.env.PASSKEY_ENFORCEMENT;
+    });
+
+    test("strict single-device enforcement: rejects previously synced credentials, rejects flipped backup flags, and excludes hybrid transport", async () => {
+      const sessionId = new mongoose.Types.ObjectId().toString();
+      try {
+        // 1. Register & approve a synced (multiDevice / BE=1, BS=1) credential while PASSKEY_BE_POLICY=flag
+        process.env.PASSKEY_BE_POLICY = "flag";
+        process.env.PASSKEY_ENFORCEMENT = "enrolled";
+        const syncedStudent = await makeUser("student");
+        const syncedPhone = newPhone({ backupEligible: true, backedUp: true, transports: ["hybrid", "internal"] });
+        await registerAndApprove(syncedStudent, warden, syncedPhone);
+
+        // Register & approve a single-device Android-style credential carrying ["hybrid", "internal"]
+        const strictStudent = await makeUser("student");
+        const strictPhone = newPhone({ backupEligible: false, backedUp: false, transports: ["hybrid", "internal"] });
+        const { credential: strictCred } = await registerAndApprove(strictStudent, warden, strictPhone);
+
+        // Enable strict single-device policy
+        process.env.PASSKEY_BE_POLICY = "enforce";
+
+        // Previously registered synced credential is rejected at BOTH startAttendanceAuthentication & verifyAttendanceAssertion
+        // (existing approved credential is NOT auto-revoked; student gets clear replacement guidance)
+        const startErr = await service
+          .startAttendanceAuthentication({ studentId: id(syncedStudent), attendanceSessionId: sessionId, ctx: CTX })
+          .catch((e) => e);
+        assert.equal(startErr.code, "PASSKEY_VERIFICATION_FAILED");
+        assert.match(startErr.message, /replacement/i);
+        assert.equal((await PasskeyCredential.findOne({ student: syncedStudent._id, active: true }).lean())?.status, "approved");
+
+        const verifyErr = await service
+          .verifyAttendanceAssertion({
+            studentId: id(syncedStudent),
+            attendanceSessionId: sessionId,
+            passkey: {
+              challengeId: new mongoose.Types.ObjectId().toString(),
+              response: syncedPhone.createAssertion({ challenge: "fake-challenge", backupEligible: false, backedUp: false }),
+            },
+            ctx: CTX,
+          })
+          .catch((e) => e);
+        assert.equal(verifyErr.code, "PASSKEY_VERIFICATION_FAILED");
+
+        // Single-device credential removes "hybrid" and allows only "internal"
+        const strictOpts = await service.startAttendanceAuthentication({
+          studentId: id(strictStudent),
+          attendanceSessionId: sessionId,
+          ctx: CTX,
+        });
+        assert.deepEqual(strictOpts.options.allowCredentials?.[0]?.transports, ["internal"]);
+
+        // If the authenticator flips backedUp=true during authentication, reject and keep stored invariants intact
+        await expectError(
+          service.verifyAttendanceAssertion({
+            studentId: id(strictStudent),
+            attendanceSessionId: sessionId,
+            passkey: {
+              challengeId: strictOpts.challengeId,
+              response: strictPhone.createAssertion({
+                challenge: strictOpts.options.challenge,
+                backupEligible: false,
+                backedUp: true,
+              }),
+            },
+            ctx: CTX,
+          }),
+          "PASSKEY_VERIFICATION_FAILED"
+        );
+        const storedAfterReject = await PasskeyCredential.findById(strictCred.id).lean();
+        assert.equal(storedAfterReject?.backedUp, false);
+        assert.equal(storedAfterReject?.deviceType, "singleDevice");
+
+        // Atomic store guard refuses update if requireStrictSingleDevice is true for backed-up/multiDevice outcome
+        assert.equal(
+          await applyVerifiedAssertion({
+            credentialDocId: strictCred.id,
+            expectedCounter: storedAfterReject?.counter ?? 0,
+            newCounter: (storedAfterReject?.counter ?? 0) + 1,
+            deviceType: "multiDevice",
+            backedUp: true,
+            flags: ["BACKUP_ELIGIBLE", "BACKED_UP"],
+            requireStrictSingleDevice: true,
+          }),
+          false
+        );
+
+        // Clean single-device assertion succeeds
+        const strictOpts2 = await service.startAttendanceAuthentication({
+          studentId: id(strictStudent),
+          attendanceSessionId: sessionId,
+          ctx: CTX,
+        });
+        const ok = await service.verifyAttendanceAssertion({
+          studentId: id(strictStudent),
+          attendanceSessionId: sessionId,
+          passkey: {
+            challengeId: strictOpts2.challengeId,
+            response: strictPhone.createAssertion({ challenge: strictOpts2.options.challenge }),
+          },
+          ctx: CTX,
+        });
+        assert.equal(ok.verified, true);
+      } finally {
+        delete process.env.PASSKEY_ENFORCEMENT;
+        delete process.env.PASSKEY_BE_POLICY;
+      }
     });
   });
 });
