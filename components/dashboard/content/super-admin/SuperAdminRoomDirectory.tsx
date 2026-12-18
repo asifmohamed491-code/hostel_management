@@ -3,12 +3,12 @@
 // SuperAdminRoomDirectory.tsx — the "Rooms" page: summary cards, filters,
 // directory and pagination from GET /api/super-admin/rooms?page=..., plus
 // Add / View / Edit / Delete. Every change re-fetches from the database.
+import { Select } from "@/components/ThemedSelect";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   BedDouble,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   DoorClosed,
@@ -333,7 +333,7 @@ export function SuperAdminRoomDirectory({ scope = "super_admin" }: { scope?: Sta
                   {field.label}
                 </span>
                 <span className="relative block">
-                  <select
+                  <Select
                     value={filters[field.id as "block" | "status"]}
                     onChange={(e) => updateFilters({ [field.id]: e.target.value })}
                     className={SELECT}
@@ -343,8 +343,7 @@ export function SuperAdminRoomDirectory({ scope = "super_admin" }: { scope?: Sta
                         {o.label}
                       </option>
                     ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-heading/50" />
+                  </Select>
                 </span>
               </label>
             ))}

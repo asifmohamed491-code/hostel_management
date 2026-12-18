@@ -10,13 +10,13 @@
 // Attendance rules: see lib/attendance-report.ts.
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -63,7 +63,6 @@ function Field({ label, id, children }: { label: string; id: string; children: R
       <label htmlFor={id} className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-heading/45">{label}</label>
       <div className="relative">
         {children}
-        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-heading/50" />
       </div>
     </div>
   );
@@ -230,15 +229,15 @@ export function SuperAdminAttendance() {
       </label>
       <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3">
         <Field label="Status" id="filter-status">
-          <select id="filter-status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }} className={SELECT}>
+          <Select id="filter-status" value={status} onChange={(e) => { setStatus(e.target.value as StatusFilter); setPage(1); }} className={SELECT}>
             {STATUS_FILTER_OPTIONS.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
-          </select>
+          </Select>
         </Field>
         <Field label="Hostel Block" id="filter-block">
-          <select id="filter-block" value={block} onChange={(e) => { setBlock(e.target.value); setPage(1); }} className={SELECT}>
+          <Select id="filter-block" value={block} onChange={(e) => { setBlock(e.target.value); setPage(1); }} className={SELECT}>
             <option value="all">All</option>
             {(data?.filterOptions.blocks ?? []).map((b) => (<option key={b} value={b}>{b}</option>))}
-          </select>
+          </Select>
         </Field>
         <button type="button" onClick={clearFilters} disabled={!filtersActive} className={`${GLASS_BUTTON} col-span-2 sm:col-span-1`}>
           <X className="h-3.5 w-3.5" />
@@ -289,16 +288,16 @@ export function SuperAdminAttendance() {
           data && data.dates.length > 0 ? (
             <div className="grid w-full grid-cols-[1fr_1fr_auto] items-end gap-2.5 sm:w-auto">
               <Field label="Date" id="select-date">
-                <select id="select-date" value={activeDate} onChange={(e) => onDateChange(e.target.value)} className={`${SELECT} sm:min-w-[170px]`}>
+                <Select id="select-date" value={activeDate} onChange={(e) => onDateChange(e.target.value)} className={`${SELECT} sm:min-w-[170px]`}>
                   {data.dates.map((d) => (<option key={d} value={d}>{formatSessionDate(d)}</option>))}
-                </select>
+                </Select>
               </Field>
               <Field label="Session" id="select-session">
-                <select id="select-session" value={activeSessionId} onChange={(e) => onSessionChange(e.target.value)} className={`${SELECT} sm:min-w-[170px]`}>
+                <Select id="select-session" value={activeSessionId} onChange={(e) => onSessionChange(e.target.value)} className={`${SELECT} sm:min-w-[170px]`}>
                   {data.sessions.map((s, i) => (
                     <option key={s.id} value={s.id}>{`${formatTime(s.createdAt)} · ${SESSION_STATE_LABEL[s.state]}${data.sessions.length > 1 ? ` (#${data.sessions.length - i})` : ""}`}</option>
                   ))}
-                </select>
+                </Select>
               </Field>
               <button type="button" onClick={() => setReloadKey((k) => k + 1)} aria-label="Refresh attendance" className={GLASS_BUTTON}>
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />

@@ -3,6 +3,7 @@
 // Maintenance Report: live analytics from /api/warden/reports/maintenance. It aggregates the
 // real maintenance requests (the same collection as Open Requests and History) and never
 // changes them. History lists individual closed requests; this page shows statistics.
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Ban, CheckCircle2, ClipboardList, Clock, Eye, Hourglass, RotateCcw, Search, ThumbsDown, Wrench } from "lucide-react";
 
@@ -132,35 +133,35 @@ export function MaintenanceReport() {
             To
             <input type="date" aria-label="Date to" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} className={`${FIELD} mt-0.5`} />
           </label>
-          <select aria-label="Hostel block" value={filters.block} onChange={(e) => set({ block: e.target.value })} className={`${FIELD} self-end`}>
+          <Select aria-label="Hostel block" value={filters.block} onChange={(e) => set({ block: e.target.value })} className={`${FIELD} self-end`}>
             <option value="all">All Blocks</option>
             {blockOptions.map((b) => (
               <option key={b} value={b}>
                 {b}
               </option>
             ))}
-          </select>
-          <select aria-label="Category" value={filters.category} onChange={(e) => set({ category: e.target.value })} className={`${FIELD} self-end`}>
+          </Select>
+          <Select aria-label="Category" value={filters.category} onChange={(e) => set({ category: e.target.value })} className={`${FIELD} self-end`}>
             <option value="all">All Categories</option>
             {MAINT_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
             ))}
-          </select>
-          <select aria-label="Priority" value={filters.priority} onChange={(e) => set({ priority: e.target.value })} className={`${FIELD} self-end`}>
+          </Select>
+          <Select aria-label="Priority" value={filters.priority} onChange={(e) => set({ priority: e.target.value })} className={`${FIELD} self-end`}>
             <option value="all">All Priorities</option>
             <option value="normal">Normal</option>
             <option value="urgent">Urgent</option>
-          </select>
-          <select aria-label="Status" value={filters.status} onChange={(e) => set({ status: e.target.value })} className={`${FIELD} self-end`}>
+          </Select>
+          <Select aria-label="Status" value={filters.status} onChange={(e) => set({ status: e.target.value })} className={`${FIELD} self-end`}>
             <option value="all">All Status</option>
             {STATUSES.map((x) => (
               <option key={x} value={x}>
                 {STATUS_LABEL[x]}
               </option>
             ))}
-          </select>
+          </Select>
           <button type="button" className={`${GLASS} self-end`} disabled={!active} onClick={() => { setFilters(NONE); setSearch(""); setPage(1); }}>
             <RotateCcw className="h-3.5 w-3.5" />
             Reset

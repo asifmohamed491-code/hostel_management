@@ -10,6 +10,7 @@
 // Editable: Full Name, College Email, Phone Number, Hostel Block
 // ("Unassigned" is allowed). There is no password field — a profile edit
 // never reads, shows or changes a password or its hash.
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -213,7 +214,7 @@ function EditForm({
             }
           >
             <Building2 size={16} className="mr-2 shrink-0 text-primary opacity-80" aria-hidden />
-            <select
+            <Select
               id="hostelBlock"
               className="w-full bg-transparent text-[12.5px] font-medium text-heading focus:outline-none"
               {...register("hostelBlock")}
@@ -229,7 +230,7 @@ function EditForm({
                   {block}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           {errors.hostelBlock && (
             <p className="text-[11px] font-medium text-red-500">

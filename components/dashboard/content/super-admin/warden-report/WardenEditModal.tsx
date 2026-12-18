@@ -12,6 +12,7 @@
 // Validation: the same zod schema the server uses (lib/warden-edit-validation).
 // The server's answer is always shown if it disagrees (409 -> email field, etc.).
 // Success is reported only after the API confirmed the database update.
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -245,7 +246,7 @@ function EditForm({
           }
         >
           <Building2 size={16} className="mr-2 shrink-0 text-primary opacity-80" aria-hidden />
-          <select
+          <Select
             id="warden-edit-block"
             disabled={saving}
             className="w-full bg-transparent text-[12.5px] font-medium text-heading focus:outline-none disabled:opacity-60"
@@ -260,7 +261,7 @@ function EditForm({
                 {block}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {errors.hostelBlock && <p className="text-[11px] font-medium text-red-500">{errors.hostelBlock.message}</p>}
       </div>

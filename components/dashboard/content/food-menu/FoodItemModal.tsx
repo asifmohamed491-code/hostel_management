@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -122,13 +123,13 @@ export function FoodItemModal({ items, overrides, item, date, meal, onClose, onS
           {field(
             "meal",
             "Meal Category",
-            <select className={INPUT} {...register("meal", { onChange: applyTiming })}>
+            <Select className={INPUT} {...register("meal", { onChange: applyTiming })}>
               {MEALS.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {field("date", "Date", <input type="date" className={INPUT} {...register("date", { onChange: applyTiming })} />)}
           {field("startTime", "Meal Time From", <input type="time" className={INPUT} {...register("startTime")} />)}
@@ -137,10 +138,10 @@ export function FoodItemModal({ items, overrides, item, date, meal, onClose, onS
         {field(
           "scope",
           "Applies to",
-          <select className={INPUT} {...register("scope")}>
+          <Select className={INPUT} {...register("scope")}>
             {!dateOnly && chosen && <option value="weekly">Every {formatDate(chosen, { weekday: "long" })} (weekly menu)</option>}
             {chosen && <option value="date">Only {formatDate(chosen, { day: "numeric", month: "long", year: "numeric" })}</option>}
-          </select>
+          </Select>
         )}
         {field("description", "Description (optional)", <textarea rows={2} className={INPUT} {...register("description")} />)}
         {failure && (

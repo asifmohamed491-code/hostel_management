@@ -2,6 +2,7 @@
 
 // Search and filters for the Warden page. One search box matches student name, register number or
 // feedback ID. Everything on the page (cards, charts and table) is built from the filtered list.
+import { Select } from "@/components/ThemedSelect";
 import { RotateCcw, Search } from "lucide-react";
 
 import { FIELD, GLASS } from "@/components/dashboard/content/food-feedback/FeedbackParts";
@@ -27,13 +28,13 @@ export function WardenFeedbackFilters({ filters, onChange, blocks }: Props) {
   const select = (label: string, key: keyof FeedbackFilters, options: [string, string][]) => (
     <label className="flex flex-col gap-1 text-[11px] font-semibold text-heading/50">
       {label}
-      <select value={filters[key]} onChange={(e) => set({ [key]: e.target.value })} className={FIELD}>
+      <Select value={filters[key]} onChange={(e) => set({ [key]: e.target.value })} className={FIELD}>
         {options.map(([value, text]) => (
           <option key={value} value={value}>
             {text}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 

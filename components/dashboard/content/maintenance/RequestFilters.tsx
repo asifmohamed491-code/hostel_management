@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { RotateCcw, Search } from "lucide-react";
 
 import { FIELD, GLASS } from "@/components/dashboard/content/maintenance/MaintenanceParts";
@@ -30,13 +31,13 @@ export function RequestFilters({ filters, onChange, blocks, statuses, variant }:
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
   const active = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   const select = (label: string, key: keyof Filters, options: [string, string][]) => (
-    <select aria-label={label} value={filters[key]} onChange={(e) => set({ [key]: e.target.value })} className={FIELD}>
+    <Select aria-label={label} value={filters[key]} onChange={(e) => set({ [key]: e.target.value })} className={FIELD}>
       {options.map(([value, text]) => (
         <option key={value} value={value}>
           {text}
         </option>
       ))}
-    </select>
+    </Select>
   );
 
   return (

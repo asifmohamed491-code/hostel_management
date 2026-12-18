@@ -15,12 +15,12 @@
 // filters, so a stale or half-loaded report can never be exported.
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -107,7 +107,7 @@ function SelectField({
   return (
     <Field label={label} id={id}>
       <div className="relative">
-        <select
+        <Select
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -118,8 +118,7 @@ function SelectField({
               {o.label}
             </option>
           ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-heading/50" />
+        </Select>
       </div>
     </Field>
   );

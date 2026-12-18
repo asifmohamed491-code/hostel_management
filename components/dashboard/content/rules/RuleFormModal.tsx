@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -84,32 +85,32 @@ export function RuleFormModal({ rule, onClose, onSave }: Props) {
         {field(
           "category",
           "Category",
-          <select className={FIELD} {...register("category")}>
+          <Select className={FIELD} {...register("category")}>
             <option value="">Select a category</option>
             {RULE_CATEGORIES.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {field("description", "Description", <textarea rows={4} className={FIELD} {...register("description")} />)}
         <div className="grid grid-cols-2 gap-3">
           {field(
             "priority",
             "Priority",
-            <select className={FIELD} {...register("priority")}>
+            <Select className={FIELD} {...register("priority")}>
               <option value="normal">Normal</option>
               <option value="important">Important</option>
-            </select>
+            </Select>
           )}
           {field(
             "status",
             "Status",
-            <select className={FIELD} {...register("status")}>
+            <Select className={FIELD} {...register("status")}>
               <option value="draft">Draft</option>
               <option value="published">Published</option>
-            </select>
+            </Select>
           )}
         </div>
         {field("effectiveDate", "Effective Date (optional)", <input type="date" className={FIELD} {...register("effectiveDate")} />)}

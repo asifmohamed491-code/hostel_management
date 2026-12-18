@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Layers, Pencil, Plus, RotateCcw, ScrollText, Search, Trash2 } from "lucide-react";
 
@@ -182,19 +183,19 @@ export function WardenRules() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-heading/40" />
             <input type="search" value={filters.query} maxLength={60} onChange={(e) => update({ query: e.target.value })} placeholder="Search by title or description" className={`${FIELD} pl-9`} />
           </label>
-          <select aria-label="Category" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={`${FIELD} xl:w-52`}>
+          <Select aria-label="Category" value={filters.category} onChange={(e) => update({ category: e.target.value })} className={`${FIELD} xl:w-52`}>
             <option value="all">All Categories</option>
             {RULE_CATEGORIES.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
               </option>
             ))}
-          </select>
-          <select aria-label="Status" value={filters.status} onChange={(e) => update({ status: e.target.value })} className={`${FIELD} xl:w-40`}>
+          </Select>
+          <Select aria-label="Status" value={filters.status} onChange={(e) => update({ status: e.target.value })} className={`${FIELD} xl:w-40`}>
             <option value="all">All Status</option>
             <option value="published">Published</option>
             <option value="draft">Draft</option>
-          </select>
+          </Select>
           <button type="button" className={GLASS} disabled={!active} onClick={() => { setFilters(NO_FILTERS); setSearch(""); setPage(1); }}>
             <RotateCcw className="h-3.5 w-3.5" />
             Reset

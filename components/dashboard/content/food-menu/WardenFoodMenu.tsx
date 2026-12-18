@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useCallback, useState } from "react";
 import { Coffee, Moon, Plus, Trash2, UtensilsCrossed, CalendarDays } from "lucide-react";
 
@@ -178,7 +179,7 @@ export function WardenFoodMenu() {
         <Modal title="Delete food item?" description={dialog.item.name} icon={<Trash2 className="h-[18px] w-[18px]" />} onClose={close}>
           <label className="flex flex-col gap-1 text-[12px] font-semibold text-heading/90">
             Remove from
-            <select
+            <Select
               value={isSpecial(dialog.item) ? "date" : scope}
               onChange={(e) => setScope(e.target.value as MenuScope)}
               className="rounded-xl border border-white/60 bg-white/60 px-3 py-2.5 text-[12.5px] font-medium text-heading"
@@ -187,7 +188,7 @@ export function WardenFoodMenu() {
                 <option value="weekly">Every {formatDate(dialog.item.date, { weekday: "long" })} (weekly menu)</option>
               )}
               <option value="date">Only {formatDate(dialog.item.date, { day: "numeric", month: "long", year: "numeric" })}</option>
-            </select>
+            </Select>
           </label>
           <div className="mt-4 flex gap-2.5">
             <button type="button" data-autofocus onClick={close} className={`${GLASS} flex-1`}>

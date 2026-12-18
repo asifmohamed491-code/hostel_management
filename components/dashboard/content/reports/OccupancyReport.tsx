@@ -1,6 +1,7 @@
 "use client";
 
 // Occupancy Report: live data from /api/warden/reports/occupancy (MongoDB).
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useState } from "react";
 import { BedDouble, BedSingle, Building2, DoorClosed, Eye, Percent, RotateCcw, Search, UserCheck } from "lucide-react";
 
@@ -123,15 +124,15 @@ export function OccupancyReport() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-heading/40" />
             <input type="search" value={filters.query} maxLength={30} onChange={(e) => set({ query: e.target.value })} placeholder="Search by room number" className={`${FIELD} pl-9`} />
           </label>
-          <select aria-label="Hostel block" value={filters.block} onChange={(e) => set({ block: e.target.value })} className={FIELD}>
+          <Select aria-label="Hostel block" value={filters.block} onChange={(e) => set({ block: e.target.value })} className={FIELD}>
             <option value="all">All Blocks</option>
             {data.options.blocks.map((b) => (
               <option key={b} value={b}>
                 {b}
               </option>
             ))}
-          </select>
-          <select aria-label="Floor" value={filters.floor} onChange={(e) => set({ floor: e.target.value })} className={FIELD}>
+          </Select>
+          <Select aria-label="Floor" value={filters.floor} onChange={(e) => set({ floor: e.target.value })} className={FIELD}>
             <option value="all">All Floors</option>
             {data.options.floors.map((f) => (
               <option key={f} value={f}>
@@ -139,15 +140,15 @@ export function OccupancyReport() {
               </option>
             ))}
             {data.options.hasUnsetFloor && <option value="none">Floor not set</option>}
-          </select>
-          <select aria-label="Occupancy status" value={filters.status} onChange={(e) => set({ status: e.target.value })} className={FIELD}>
+          </Select>
+          <Select aria-label="Occupancy status" value={filters.status} onChange={(e) => set({ status: e.target.value })} className={FIELD}>
             <option value="all">All Occupancy</option>
             {(Object.keys(OCCUPANCY_LABEL) as OccupancyStatus[]).map((s) => (
               <option key={s} value={s}>
                 {OCCUPANCY_LABEL[s]}
               </option>
             ))}
-          </select>
+          </Select>
           <button type="button" className={GLASS} disabled={!active} onClick={() => { setFilters(NONE); setSearch(""); setPage(1); }}>
             <RotateCcw className="h-3.5 w-3.5" />
             Reset
