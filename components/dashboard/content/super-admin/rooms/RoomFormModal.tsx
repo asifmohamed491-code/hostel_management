@@ -9,11 +9,12 @@
 // The parent performs the API call (POST / PATCH /api/super-admin/rooms) and
 // returns a server error to show (duplicate number, capacity below the
 // students already assigned, ...) or null on success.
+import { Select } from "@/components/ThemedSelect";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { BedDouble, Building2, ChevronDown, DoorOpen, Lock, Pencil } from "lucide-react";
+import { BedDouble, Building2, DoorOpen, Lock, Pencil } from "lucide-react";
 
 import { InputField } from "@/components/InputField";
 import { RoomModal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
@@ -178,7 +179,7 @@ export function RoomFormModal({
             </label>
             <div className="relative flex items-center rounded-xl border border-white/60 bg-white/60 px-3 focus-within:ring-2 focus-within:ring-primary/30">
               <Building2 className="mr-2 h-4 w-4 shrink-0 text-primary opacity-80" aria-hidden />
-              <select
+              <Select
                 id="room-hostel-block"
                 aria-invalid={Boolean(errors.hostelBlock)}
                 {...register("hostelBlock")}
@@ -190,8 +191,7 @@ export function RoomFormModal({
                     {block}
                   </option>
                 ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-heading/50" aria-hidden />
+              </Select>
             </div>
             {errors.hostelBlock ? (
               <p role="alert" className="text-xs font-medium text-red-500">

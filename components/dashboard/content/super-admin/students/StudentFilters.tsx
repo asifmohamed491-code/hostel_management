@@ -2,7 +2,8 @@
 
 // StudentFilters.tsx — search box + the five filters + reset. Compact glass
 // controls in the same style as the Manage Wardens / Hostel Blocks toolbars.
-import { ChevronDown, RotateCcw, Search, X } from "lucide-react";
+import { Select } from "@/components/ThemedSelect";
+import { RotateCcw, Search, X } from "lucide-react";
 
 import {
   ALLOCATION_OPTIONS,
@@ -40,7 +41,6 @@ function Field({
       </label>
       <div className="relative">
         {children}
-        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-heading/50" />
       </div>
     </div>
   );
@@ -74,42 +74,42 @@ export function StudentFilters({ filters, options, active, onChange, onReset }: 
 
       <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
         <Field label="Department" id="filter-department">
-          <select id="filter-department" value={filters.department} onChange={(e) => onChange({ department: e.target.value })} className={SELECT}>
+          <Select id="filter-department" value={filters.department} onChange={(e) => onChange({ department: e.target.value })} className={SELECT}>
             <option value="all">All</option>
             {options.departments.map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Academic Year" id="filter-year">
-          <select id="filter-year" value={filters.year} onChange={(e) => onChange({ year: e.target.value })} className={SELECT}>
+          <Select id="filter-year" value={filters.year} onChange={(e) => onChange({ year: e.target.value })} className={SELECT}>
             <option value="all">All</option>
             {options.years.map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Hostel Block" id="filter-block">
-          <select id="filter-block" value={filters.block} onChange={(e) => onChange({ block: e.target.value })} className={SELECT}>
+          <Select id="filter-block" value={filters.block} onChange={(e) => onChange({ block: e.target.value })} className={SELECT}>
             <option value="all">All</option>
             {options.blocks.map((b) => (
               <option key={b} value={b}>{b}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Room Allocation" id="filter-allocation">
-          <select id="filter-allocation" value={filters.allocation} onChange={(e) => onChange({ allocation: e.target.value as AllocationFilter })} className={SELECT}>
+          <Select id="filter-allocation" value={filters.allocation} onChange={(e) => onChange({ allocation: e.target.value as AllocationFilter })} className={SELECT}>
             {ALLOCATION_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Account Status" id="filter-status">
-          <select id="filter-status" value={filters.status} onChange={(e) => onChange({ status: e.target.value as StatusFilter })} className={SELECT}>
+          <Select id="filter-status" value={filters.status} onChange={(e) => onChange({ status: e.target.value as StatusFilter })} className={SELECT}>
             {STATUS_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-          </select>
+          </Select>
         </Field>
         <button
           type="button"

@@ -2,6 +2,7 @@
 
 // One form for both roles. A Student's location is fixed from their profile; a
 // Warden picks any block (or Hostel-wide) and an optional room.
+import { Select } from "@/components/ThemedSelect";
 import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -89,14 +90,14 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
       {field(
         "category",
         "Category",
-        <select className={FIELD} {...register("category")}>
+        <Select className={FIELD} {...register("category")}>
           <option value="">Select a category</option>
           {MAINT_CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       {field("description", "Description", <textarea rows={4} className={FIELD} {...register("description")} />)}
       {fixed ? (
@@ -110,7 +111,7 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
           {field(
             "block",
             "Hostel Block",
-            <select className={FIELD} {...register("block")}>
+            <Select className={FIELD} {...register("block")}>
               <option value="">Select a block</option>
               <option value={HOSTEL_WIDE}>{HOSTEL_WIDE}</option>
               {blocks.map((b) => (
@@ -118,7 +119,7 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
                   {b}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {field("room", "Room / Location (optional)", <input className={FIELD} placeholder="e.g. A-101 or Corridor" {...register("room")} />)}
         </div>
@@ -126,10 +127,10 @@ export function RequestForm({ fixed, blocks = [], submitLabel, onCancel, onSubmi
       {field(
         "priority",
         "Priority",
-        <select className={FIELD} {...register("priority")}>
+        <Select className={FIELD} {...register("priority")}>
           <option value="normal">Normal</option>
           <option value="urgent">Urgent</option>
-        </select>
+        </Select>
       )}
       {failure && (
         <p role="alert" className="text-[12px] font-medium text-red-500">

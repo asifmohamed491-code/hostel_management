@@ -2,7 +2,8 @@
 
 // WardenReportFilters.tsx — search box + Hostel Block / Status filters + reset.
 // Same glass controls as the Student Report filters (StudentFilters.tsx).
-import { ChevronDown, RotateCcw, Search, X } from "lucide-react";
+import { Select } from "@/components/ThemedSelect";
+import { RotateCcw, Search, X } from "lucide-react";
 
 import {
   WARDEN_STATUS_OPTIONS,
@@ -30,7 +31,6 @@ function Field({ label, id, children }: { label: string; id: string; children: R
       </label>
       <div className="relative">
         {children}
-        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-heading/50" />
       </div>
     </div>
   );
@@ -64,7 +64,7 @@ export function WardenReportFilters({ filters, blocks, active, onChange, onReset
 
       <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3 xl:grid-cols-[repeat(2,minmax(0,16rem))_auto]">
         <Field label="Hostel Block" id="warden-filter-block">
-          <select
+          <Select
             id="warden-filter-block"
             value={filters.block}
             onChange={(e) => onChange({ block: e.target.value })}
@@ -76,10 +76,10 @@ export function WardenReportFilters({ filters, blocks, active, onChange, onReset
                 {b}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Status" id="warden-filter-status">
-          <select
+          <Select
             id="warden-filter-status"
             value={filters.status}
             onChange={(e) => onChange({ status: e.target.value as WardenStatusFilter })}
@@ -90,7 +90,7 @@ export function WardenReportFilters({ filters, blocks, active, onChange, onReset
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <button
           type="button"

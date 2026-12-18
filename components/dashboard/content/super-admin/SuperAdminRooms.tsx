@@ -8,6 +8,7 @@
 // The status filter and search run on the fetched rooms.
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -17,7 +18,6 @@ import {
   BedSingle,
   Building2,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   DoorOpen,
   KeyRound,
@@ -227,7 +227,7 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
 
       <label className="relative block w-full sm:w-52">
         <span className="sr-only">Filter rooms by status</span>
-        <select
+        <Select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as RoomStatusFilter)}
           className="sa-student-action-btn w-full appearance-none rounded-xl border border-slate-200/80 bg-white/80 py-2.5 pl-3.5 pr-9 text-[13px] font-medium text-heading backdrop-blur-md focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -237,8 +237,7 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
               {option.label}
             </option>
           ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-heading/50" />
+        </Select>
       </label>
     </div>
   );

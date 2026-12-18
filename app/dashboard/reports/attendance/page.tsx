@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ThemedSelect";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -261,7 +262,7 @@ export default function AttendanceReportPage() {
           </div>
 
           {/* Status Filter */}
-          <select
+          <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter attendance by status"
@@ -270,7 +271,7 @@ export default function AttendanceReportPage() {
             <option value="all">All Statuses</option>
             <option value="present">Present Only</option>
             <option value="absent">Absent Only</option>
-          </select>
+          </Select>
         </div>
       </div>
 

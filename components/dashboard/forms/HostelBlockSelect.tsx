@@ -5,6 +5,7 @@
 // Same glass field styling as InputField, with built-in loading, load
 // error (+ retry) and empty states. It forwards its ref and native
 // props, so it plugs straight into react-hook-form's `register(...)`.
+import { Select } from "@/components/ThemedSelect";
 import { forwardRef, type SelectHTMLAttributes } from "react";
 import { Building2 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -63,7 +64,7 @@ export const HostelBlockSelect = forwardRef<
         {/* Not natively `disabled` on purpose: react-hook-form reads a
             disabled field as `undefined`, which would turn the friendly
             "Please select a hostel block" message into a generic one. */}
-        <select
+        <Select
           ref={ref}
           id={selectId}
           aria-busy={loading}
@@ -77,7 +78,7 @@ export const HostelBlockSelect = forwardRef<
               {block}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {error && <p className="text-[11px] font-medium text-red-500">{error}</p>}
