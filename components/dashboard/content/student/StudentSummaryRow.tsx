@@ -321,7 +321,7 @@ function MaintenanceRequestsCard() {
       <button
         type="button"
         onClick={() => router.push("/dashboard/student/maintenance?new=1")}
-        className="w-full rounded-2xl bg-gradient-to-r from-indigo-700 to-primary-light py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(110,66,245,0.22)] transition-opacity hover:opacity-90"
+        className="btn btn-primary w-full"
       >
         New Request
       </button>

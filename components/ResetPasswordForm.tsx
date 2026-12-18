@@ -176,7 +176,7 @@ export function ResetPasswordForm() {
             onMouseEnter={handleButtonEnter}
             onMouseLeave={handleButtonLeave}
             data-float
-            className="mt-1 w-full rounded-2xl bg-gradient-to-r from-indigo-700 to-primary-light py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(110,66,245,0.22)] transition-opacity disabled:opacity-70"
+            className="btn btn-primary btn-lg mt-1 w-full"
           >
             {isSubmitting ? "Resetting..." : "Reset Password"}
           </button>

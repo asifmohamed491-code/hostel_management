@@ -261,7 +261,7 @@ function EditForm({
           type="button"
           onClick={onCancel}
           disabled={isSubmitting || done}
-          className="rounded-xl border border-white/70 bg-white/60 px-5 py-3 text-xs font-semibold text-heading/70 backdrop-blur-md transition-colors hover:bg-white/80 hover:text-heading disabled:opacity-60"
+          className="btn btn-glass btn-lg"
         >
           Cancel
         </button>
@@ -271,7 +271,7 @@ function EditForm({
           disabled={isSubmitting || done}
           onMouseEnter={handleButtonEnter}
           onMouseLeave={handleButtonLeave}
-          className="w-full flex-1 rounded-xl bg-gradient-to-r from-primary to-primary-light py-3 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(110,66,245,0.22)] transition-opacity disabled:opacity-70"
+          className="btn btn-primary btn-lg w-full flex-1"
         >
           {isSubmitting ? "Saving changes..." : "Save Changes"}
         </button>
@@ -338,14 +338,14 @@ export function EditWardenForm({ wardenId }: { wardenId: string }) {
             <button
               type="button"
               onClick={goBack}
-              className="rounded-xl border border-white/70 bg-white/60 px-5 py-3 text-xs font-semibold text-heading/70 backdrop-blur-md transition-colors hover:bg-white/80 hover:text-heading"
+              className="btn btn-glass btn-lg"
             >
               Back to Manage Wardens
             </button>
             <button
               type="button"
               onClick={() => setReloadKey((k) => k + 1)}
-              className="w-full flex-1 rounded-xl bg-gradient-to-r from-primary to-primary-light py-3 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(110,66,245,0.22)]"
+              className="btn btn-primary btn-lg w-full flex-1"
             >
               Try again
             </button>

@@ -7,9 +7,7 @@ import { cn } from "@/lib/cn";
 import { formatFloor, getRoomStatus, type RoomRow } from "@/lib/hostel-rooms";
 
 const ACTION_BUTTON =
-  "sa-student-action-btn inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 p-2 " +
-  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-icon";
 
 const CELL =
   "sa-student-action-btn border-y border-slate-200/80 bg-white/80 px-3 py-3 text-[12.5px] font-medium text-heading/75 transition-colors group-hover:bg-white";

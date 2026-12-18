@@ -198,7 +198,7 @@ export function SignupForm() {
             onMouseEnter={handleButtonEnter}
             onMouseLeave={handleButtonLeave}
             data-float
-            className="w-full rounded-xl bg-gradient-to-r from-primary to-primary-light py-3 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(110,66,245,0.22)] transition-opacity disabled:opacity-70"
+            className="btn btn-primary btn-lg w-full"
           >
             {isSubmitting ? "Creating student..." : "Create Student"}
           </button>

@@ -22,8 +22,7 @@ interface Details {
 }
 
 const BUTTON =
-  "sa-student-action-btn inline-flex w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 " +
-  "text-[13px] font-semibold text-heading/70 hover:border-primary/40 hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass w-full";
 
 function formatDate(value: string | null): string {
   return value

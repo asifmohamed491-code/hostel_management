@@ -187,7 +187,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
             <button
               type="button"
               disabled={cancelling.busy}
-              className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              className="btn btn-danger flex-1"
               onClick={async () => {
                 setCancelling({ ...cancelling, busy: true, error: null });
                 const failure = await cancel(cancelling.request.id, cancelling.request.version);

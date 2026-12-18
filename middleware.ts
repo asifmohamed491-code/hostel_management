@@ -41,6 +41,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(home, request.url));
   }
 
+  // Notifications belong to every role.
+  if (pathname.startsWith("/dashboard/notifications")) {
+    return NextResponse.next();
+  }
+
   // Allow warden and super_admin to access /dashboard/reports
   if (pathname.startsWith("/dashboard/reports")) {
     if (payload.role !== "warden" && payload.role !== "super_admin") {

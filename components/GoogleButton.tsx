@@ -38,7 +38,7 @@ export function GoogleButton({ label = "Continue with Google", onClick }: Google
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
       data-float
-      className="flex w-full items-center justify-center gap-3 rounded-2xl border border-white/60 bg-white/70 py-3.5 text-sm font-semibold text-heading transition-colors hover:bg-white"
+      className="btn btn-glass btn-lg w-full"
     >
       <Image src="/assets/icons/google.svg" alt="" width={18} height={18} aria-hidden />
       {label}

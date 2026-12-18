@@ -84,7 +84,7 @@ export function PasswordSection({ notify }: { notify: Notify }) {
               type="button"
               onClick={() => setPending(null)}
               disabled={saving}
-              className="inline-flex flex-1 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-heading/70"
+              className="btn btn-glass flex-1"
             >
               Cancel
             </button>

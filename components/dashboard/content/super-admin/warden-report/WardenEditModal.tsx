@@ -23,14 +23,10 @@ import { useWardenDetails, type WardenDetailsData } from "@/components/dashboard
 import { wardenEditSchema, type WardenEditSchema } from "@/lib/warden-edit-validation";
 
 const PRIMARY_BUTTON =
-  "inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[13px] font-semibold text-white " +
-  "shadow-md shadow-primary/30 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/40 " +
-  "active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0";
+  "btn btn-primary flex-1";
 
 const GLASS_BUTTON =
-  "sa-student-action-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 " +
-  "text-[13px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-60";
+  "btn btn-glass flex-1";
 
 interface WardenEditModalProps {
   wardenId: string;

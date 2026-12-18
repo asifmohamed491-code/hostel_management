@@ -156,7 +156,7 @@ export function StudentFoodFeedback() {
                 ) : (
                   <ul data-rows className="flex flex-col gap-1.5">
                     {info.names.map((name) => (
-                      <li key={name} className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-[13px] font-semibold text-heading">
+                      <li key={name} className="btn btn-glass">
                         {name}
                       </li>
                     ))}

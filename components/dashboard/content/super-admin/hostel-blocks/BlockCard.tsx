@@ -11,9 +11,7 @@ import { cn } from "@/lib/cn";
 import type { BlockSummary } from "@/lib/hostel-rooms";
 
 const ACTION =
-  "sa-student-action-btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 " +
-  "text-[12.5px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+  "btn btn-glass btn-sm flex-1";
 
 export const roomsHref = (blockName: string) =>
   `/dashboard/super-admin/hostel-blocks/${encodeURIComponent(blockName)}/rooms`;

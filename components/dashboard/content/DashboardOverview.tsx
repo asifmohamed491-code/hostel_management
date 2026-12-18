@@ -45,7 +45,7 @@ function DashboardContent() {
           <button
             type="button"
             onClick={() => refetch()}
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-[13.5px] font-semibold text-white shadow-glass transition-all hover:bg-primary-dark cursor-pointer active:scale-95"
+            className="btn btn-primary mt-2"
           >
             <RefreshCw className="h-4 w-4" />
             Retry

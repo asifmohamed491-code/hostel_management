@@ -139,7 +139,7 @@ export default function AttendanceReportPage() {
           <button
             type="button"
             onClick={fetchRecords}
-            className="liquid-glass inline-flex items-center gap-2 rounded-2xl bg-white/70 px-4 py-2.5 text-[13px] font-semibold text-heading/70 transition-all duration-200 hover:bg-white active:scale-95 cursor-pointer shadow-xs"
+            className="btn btn-glass"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin text-primary")} />
             Refresh
@@ -147,7 +147,7 @@ export default function AttendanceReportPage() {
           <button
             type="button"
             onClick={handleExportPdf}
-            className="inline-flex items-center gap-2 rounded-2xl border border-primary/25 bg-primary/10 px-4 py-2.5 text-[13px] font-semibold text-primary transition-all duration-200 hover:bg-primary hover:text-white active:scale-95 cursor-pointer shadow-xs"
+            className="btn btn-soft"
           >
             <FileText className="h-3.5 w-3.5" />
             Export PDF
@@ -155,7 +155,7 @@ export default function AttendanceReportPage() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2.5 text-[13px] font-semibold text-emerald-700 transition-all duration-200 hover:bg-emerald-500/20 active:scale-95 cursor-pointer shadow-xs"
+            className="btn btn-soft"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             Export Excel

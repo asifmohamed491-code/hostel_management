@@ -70,7 +70,7 @@ export function RoomStudentsModal({ room, onClose }: RoomStudentsModalProps) {
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
-            className="sa-student-action-btn rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2 text-[13px] font-semibold text-heading/70 hover:border-primary/40 hover:text-heading"
+            className="btn btn-glass"
           >
             Try again
           </button>
@@ -124,7 +124,7 @@ export function RoomStudentsModal({ room, onClose }: RoomStudentsModalProps) {
       <button
         type="button"
         onClick={onClose}
-        className="sa-student-action-btn mt-4 inline-flex w-full items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 text-[13px] font-semibold text-heading/70 backdrop-blur-md transition-all duration-200 hover:border-primary/40 hover:bg-white hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="btn btn-glass mt-4 w-full"
       >
         Close
       </button>
