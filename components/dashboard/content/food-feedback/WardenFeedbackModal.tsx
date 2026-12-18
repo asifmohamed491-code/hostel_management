@@ -45,23 +45,25 @@ export function WardenFeedbackModal({ id, warden, onClose, onDone }: Props) {
   const canReview = entry.status === "pending_review";
   const canRespond = entry.status !== "responded";
 
-  function review() {
+  async function review() {
     if (!entry || !warden || locked.current) return;
     locked.current = true;
-    const result = actions.markReviewed(entry.id, warden);
+    setBusy(true);
+    const result = await actions.markReviewed(entry.id);
     if (!result.ok) {
       setError(result.error); // the dialog now shows the latest status
       locked.current = false;
+      setBusy(false);
       return;
     }
     onDone(`${entry.id} marked as reviewed.`);
   }
 
-  function submitResponse() {
+  async function submitResponse() {
     if (!entry || !warden || locked.current) return;
     locked.current = true;
     setBusy(true);
-    const result = actions.respond(entry.id, text, warden);
+    const result = await actions.respond(entry.id, text);
     if (!result.ok) {
       setError(result.error);
       locked.current = false;

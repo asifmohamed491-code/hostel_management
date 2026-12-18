@@ -41,6 +41,7 @@ import {
   type RoomRow,
   type RoomStatusFilter,
 } from "@/lib/hostel-rooms";
+import { STAFF_SCOPE, type StaffScope } from "@/lib/staff-scope";
 
 const GLASS_BUTTON =
   "btn btn-glass btn-sm";
@@ -84,7 +85,13 @@ function StateMessage({
   );
 }
 
-export function SuperAdminRoomDirectory() {
+/**
+ * The Super Admin manages rooms (add / edit / delete); the Warden sees the same
+ * directory read-only and manages who lives where on the Allotment page.
+ */
+export function SuperAdminRoomDirectory({ scope = "super_admin" }: { scope?: StaffScope }) {
+  const { api, home } = STAFF_SCOPE[scope];
+  const canManage = scope === "super_admin";
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [search, setSearch] = useState(""); // debounced copy of filters.query
   const [page, setPage] = useState(1);
@@ -114,7 +121,7 @@ export function SuperAdminRoomDirectory() {
           block: filters.block,
           status: filters.status,
         });
-        const res = await fetch(`/api/super-admin/rooms?${params.toString()}`, {
+        const res = await fetch(`${api}/rooms?${params.toString()}`, {
           credentials: "include",
           cache: "no-store",
           signal: controller.signal,
@@ -133,7 +140,7 @@ export function SuperAdminRoomDirectory() {
 
     void load();
     return () => controller.abort();
-  }, [search, filters.block, filters.status, page, reloadKey]);
+  }, [search, filters.block, filters.status, page, reloadKey, api]);
 
   function updateFilters(patch: Partial<typeof DEFAULT_FILTERS>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -226,12 +233,14 @@ export function SuperAdminRoomDirectory() {
     <DashboardReveal ready={ready || failed} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Rooms</h1>
-          <p className="mt-1 text-[13px] font-medium text-heading/55">Manage hostel rooms and bed capacity.</p>
+          <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">{canManage ? "Rooms" : "All Rooms"}</h1>
+          <p className="mt-1 text-[13px] font-medium text-heading/55">
+            {canManage ? "Manage hostel rooms and bed capacity." : "Every hostel room, its beds and who lives there."}
+          </p>
           <nav aria-label="Breadcrumb" className="mt-1.5">
             <ol className="flex items-center gap-1.5 text-[12.5px] font-medium text-heading/45">
               <li>
-                <Link href="/dashboard/super-admin" className="transition-colors hover:text-primary">
+                <Link href={home} className="transition-colors hover:text-primary">
                   Dashboard
                 </Link>
               </li>
@@ -242,10 +251,23 @@ export function SuperAdminRoomDirectory() {
             </ol>
           </nav>
         </div>
-        <button type="button" onClick={() => setModal({ type: "add" })} disabled={!data} className={PRIMARY_BUTTON}>
-          <Plus className="h-4 w-4" />
-          Add Room
-        </button>
+        {canManage ? (
+          <button type="button" onClick={() => setModal({ type: "add" })} disabled={!data} className={PRIMARY_BUTTON}>
+            <Plus className="h-4 w-4" />
+            Add Room
+          </button>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`${home}/rooms/vacant`} className="btn btn-glass">
+              <DoorOpen className="h-4 w-4" />
+              Vacant Rooms
+            </Link>
+            <Link href={`${home}/rooms/allotment`} className={PRIMARY_BUTTON}>
+              <UserCheck className="h-4 w-4" />
+              Room Allotment
+            </Link>
+          </div>
+        )}
       </div>
 
       <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
@@ -349,7 +371,7 @@ export function SuperAdminRoomDirectory() {
               <StateMessage
                 icon={<DoorOpen className="h-5 w-5" />}
                 title="No rooms yet"
-                description="Use Add Room to create the first one."
+                description={canManage ? "Use Add Room to create the first one." : "The Super Admin has not added any rooms yet."}
               />
             ) : total === 0 ? (
               <StateMessage
@@ -364,6 +386,7 @@ export function SuperAdminRoomDirectory() {
                   rooms={data.rooms}
                   startIndex={startOffset + 1}
                   onAction={(type, room) => setModal({ type, room })}
+                  actions={canManage ? undefined : ["view"]}
                 />
                 </DashboardSwap>
                 <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
@@ -417,7 +440,7 @@ export function SuperAdminRoomDirectory() {
           onSubmit={(values) => saveRoom(values, modal.room)}
         />
       )}
-      {modal?.type === "view" && <RoomViewModal room={modal.room} onClose={closeModal} />}
+      {modal?.type === "view" && <RoomViewModal room={modal.room} onClose={closeModal} apiBase={api} />}
       {modal?.type === "delete" && (
         <RoomDeleteModal room={modal.room} onClose={closeModal} onConfirm={() => deleteRoom(modal.room)} />
       )}

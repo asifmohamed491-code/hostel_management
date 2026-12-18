@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 import { connectToDatabase } from "@/lib/mongodb";
+import { getAttendanceSettings, isLate } from "@/lib/hostel-settings";
 import { User } from "@/models/User";
 import { AttendanceSession } from "@/models/AttendanceSession";
 import { AttendanceRecord } from "@/models/AttendanceRecord";
@@ -262,7 +263,8 @@ export async function POST(request: NextRequest) {
       roomNumber: student.roomNumber?.trim() || "â€”",
       date: attendanceDate,
       markedAt,
-      status: "present",
+      // After the "late after" time in Warden Settings the mark counts as late.
+      status: isLate(markedAt, (await getAttendanceSettings()).lateAfter) ? "late" : "present",
       attendanceSession: session._id,
       markingMethod: "QR_GPS",
       distanceFromHostel: roundedDistance,

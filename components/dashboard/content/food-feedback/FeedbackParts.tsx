@@ -3,21 +3,19 @@
 // Pieces shared by the Student and Warden Food Feedback pages.
 import Link from "next/link";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronRight, Info, RotateCcw, Star, UserCog } from "lucide-react";
+import { Check, ChevronRight, Info, RotateCcw, Star } from "lucide-react";
 
-import type { PersonaSwitcher } from "@/hooks/useFeedbackIdentity";
 import { cn } from "@/lib/cn";
 import {
   STATUSES,
   STATUS_LABEL,
-  isPersonaId,
   type CardStatus,
   type FeedbackStatus,
 } from "@/lib/food-feedback";
 import { formatDate } from "@/lib/food-menu";
 
 export { FIELD, GLASS, PRIMARY } from "@/components/dashboard/content/rules/RulesParts";
-import { FIELD, GLASS } from "@/components/dashboard/content/rules/RulesParts";
+import { GLASS } from "@/components/dashboard/content/rules/RulesParts";
 
 // ---------------------------------------------------------------------------------------------
 // Stars
@@ -167,65 +165,18 @@ export function PageHeader({ home, subtitle, date }: { home: string; subtitle: s
   );
 }
 
-/** States the limits of the Phase 1 preview, offers a reset, and hosts the development-only switcher. */
-export function PreviewNotice({ onReset, switcher }: { onReset: () => void; switcher: PersonaSwitcher | null }) {
-  const [confirming, setConfirming] = useState(false);
-
+/** Shown when the feedback list could not be loaded; the store keeps retrying in the background. */
+export function FeedbackLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] px-4 py-3">
-      <div className="flex items-start gap-2.5">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-        <p className="text-[12.5px] font-medium text-heading/70">
-          <span className="font-semibold text-heading">Preview data (Phase 1).</span> Feedback is shared between the Student and
-          Warden pages, but it is kept only in this browser tab. It is not saved to a database, is not shared with other devices or
-          browsers, and is cleared when the tab is closed. Entries tagged Sample are built-in demo data.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {switcher && (
-          <label className="flex w-full flex-wrap items-center gap-2 text-[12px] font-semibold text-heading/70 sm:w-auto">
-            <span className="inline-flex items-center gap-1.5">
-              <UserCog className="h-3.5 w-3.5 text-primary" aria-hidden />
-              Preview identity (development only)
-            </span>
-            <select
-              value={switcher.active ?? ""}
-              onChange={(e) => switcher.select(isPersonaId(e.target.value) ? e.target.value : null)}
-              className={cn(FIELD, "min-w-0 sm:!w-auto sm:min-w-[230px]")}
-            >
-              <option value="">{switcher.accountLabel}</option>
-              {switcher.options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label} - {o.detail}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {confirming ? (
-          <span className="flex items-center gap-2">
-            <span className="text-[12px] font-semibold text-heading/70">Discard all preview changes?</span>
-            <button
-              type="button"
-              className={GLASS}
-              onClick={() => {
-                onReset();
-                setConfirming(false);
-              }}
-            >
-              Yes, reset
-            </button>
-            <button type="button" className={GLASS} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-          </span>
-        ) : (
-          <button type="button" className={GLASS} onClick={() => setConfirming(true)}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-            Reset preview data
-          </button>
-        )}
-      </div>
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3">
+      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600">
+        <Info className="h-4 w-4 shrink-0" aria-hidden />
+        {message}
+      </p>
+      <button type="button" className={GLASS} onClick={onRetry}>
+        <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+        Try again
+      </button>
     </div>
   );
 }

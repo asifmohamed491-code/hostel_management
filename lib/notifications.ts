@@ -7,11 +7,11 @@ import { mutedNotificationTitles } from "@/lib/notification-preferences";
 
 /** Mongo filter for the notifications this user may see. */
 export async function visibleNotificationsFilter(payload: JwtPayload) {
-  // Super Admin Settings can hide notification types from their own bell.
+  // Super Admin and Warden Settings can hide notification types from their own bell.
   let muted: Record<string, unknown> = {};
-  if (payload.role === "super_admin") {
-    const admin = await User.findById(payload.userId).select("notificationPreferences").lean();
-    const titles = mutedNotificationTitles(admin?.notificationPreferences);
+  if (payload.role === "super_admin" || payload.role === "warden") {
+    const self = await User.findById(payload.userId).select("notificationPreferences").lean();
+    const titles = mutedNotificationTitles(self?.notificationPreferences, payload.role);
     if (titles.length > 0) muted = { title: { $nin: titles } };
   }
   return {

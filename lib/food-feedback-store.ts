@@ -1,40 +1,28 @@
-// Food Feedback - the ONE shared frontend preview store (Phase 1).
+// Food Feedback - the shared client store (Phase 2: backed by MongoDB).
 //
-// Both the Student and the Warden page read and change this same store, so a Student's feedback
-// appears on every Warden's dashboard and a Warden's response appears in the Student's history.
-// It is a plain module-level store read through useSyncExternalStore (see hooks/useFoodFeedback.ts).
+// Student and Warden pages read the same store through useSyncExternalStore (see
+// hooks/useFoodFeedback.ts). Data comes from GET /api/food-feedback: a Student
+// gets only their own entries, a Warden gets every entry. Every action calls the
+// API (which enforces the rules) and then puts the server's answer in the store.
 //
-// LIMITS: this is NOT a database. State lives in this browser tab's memory and is mirrored to
-// sessionStorage only so it survives a reload or a logout and login in the same tab. It is not shared
-// with other tabs, browsers or devices, and it is cleared when the tab closes. Phase 2 replaces this
-// file with API calls; the action names and rules below are what the API has to enforce.
-import {
-  COMMENT_MAX,
-  RESPONSE_MAX,
-  buildSeed,
-  formatFeedbackId,
-  validateRatings,
-  type FeedbackStudent,
-  type FeedbackWarden,
-  type FoodFeedback,
-  type Ratings,
-} from "@/lib/food-feedback";
-import { todayKey, type MealId } from "@/lib/food-menu";
-
-const STORAGE_KEY = "oasys:food-feedback:preview:v1";
+// The list is fetched when the first page subscribes, refreshed every 30 seconds
+// and when the tab regains focus (so a Warden sees new feedback and a Student
+// sees replies), and dropped when no page uses it, so a different account
+// signing in on the same tab never sees the previous account's data.
+import type { FoodFeedback, Ratings } from "@/lib/food-feedback";
+import type { MealId } from "@/lib/food-menu";
 
 export interface StoreSnapshot {
-  /** False on the server and during hydration, true once the client store has loaded. */
+  /** False on the server and until the first load has finished. */
   ready: boolean;
   entries: readonly FoodFeedback[];
-  nextId: number;
+  /** Message of the last failed load, or null. */
+  error: string | null;
 }
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
-const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
 export interface SubmitInput {
-  student: FeedbackStudent;
   meal: MealId;
   date: string;
   ratings: Ratings;
@@ -45,167 +33,129 @@ export interface SubmitInput {
   menuItems: string[];
 }
 
-const SERVER_SNAPSHOT: StoreSnapshot = { ready: false, entries: [], nextId: 1 };
+const EMPTY: StoreSnapshot = { ready: false, entries: [], error: null };
+const REFRESH_MS = 30_000;
 
-let snapshot: StoreSnapshot = SERVER_SNAPSHOT;
-let loaded = false;
+let snapshot: StoreSnapshot = EMPTY;
 const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | null = null;
+let generation = 0;
 
-// ---- persistence (best effort: the store keeps working in memory if storage is unavailable) ----
-function isEntry(value: unknown): value is FoodFeedback {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Partial<FoodFeedback>;
-  return (
-    typeof v.id === "string" &&
-    typeof v.date === "string" &&
-    typeof v.meal === "string" &&
-    typeof v.status === "string" &&
-    typeof v.createdAt === "string" &&
-    !!v.student &&
-    typeof v.student.key === "string" &&
-    !!v.ratings &&
-    typeof v.ratings.overall === "number"
-  );
-}
-
-function readStored(): StoreSnapshot | null {
-  try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { entries?: unknown; nextId?: unknown };
-    if (!Array.isArray(parsed.entries) || !parsed.entries.every(isEntry) || typeof parsed.nextId !== "number") return null;
-    return { ready: true, entries: parsed.entries, nextId: parsed.nextId };
-  } catch {
-    return null;
-  }
-}
-
-function persist() {
-  try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ entries: snapshot.entries, nextId: snapshot.nextId }));
-  } catch {
-    // Private mode or quota: keep going with in-memory state only.
-  }
-}
-
-function load() {
-  if (loaded || typeof window === "undefined") return;
-  loaded = true;
-  snapshot = readStored() ?? { ready: true, ...buildSeed() };
-  persist();
-}
-
-function commit(entries: readonly FoodFeedback[], nextId: number) {
-  snapshot = { ready: true, entries, nextId };
-  persist();
+function emit(next: StoreSnapshot) {
+  snapshot = next;
   listeners.forEach((listener) => listener());
 }
 
-const replace = (id: string, next: FoodFeedback) => snapshot.entries.map((e) => (e.id === id ? next : e));
+async function readMessage(res: Response) {
+  const body = await res.json().catch(() => null);
+  return { body, message: typeof body?.message === "string" ? body.message : "Something went wrong. Please try again." };
+}
 
-// ---- subscription API for useSyncExternalStore ----
+async function load() {
+  const mine = generation;
+  try {
+    const res = await fetch("/api/food-feedback", { credentials: "include", cache: "no-store" });
+    const { body, message } = await readMessage(res);
+    if (mine !== generation) return;
+    if (!res.ok) {
+      emit({ ...snapshot, ready: true, error: message });
+      return;
+    }
+    const entries = (body?.entries ?? []) as FoodFeedback[];
+    // Same data: keep the old snapshot so nothing re-renders.
+    if (snapshot.ready && !snapshot.error && JSON.stringify(entries) === JSON.stringify(snapshot.entries)) return;
+    emit({ ready: true, entries, error: null });
+  } catch {
+    if (mine === generation) emit({ ...snapshot, ready: true, error: "Network error. Please check your connection." });
+  }
+}
+
+const onFocus = () => {
+  if (document.visibilityState === "visible") void load();
+};
+
+function start() {
+  generation += 1;
+  snapshot = EMPTY;
+  void load();
+  timer = setInterval(() => {
+    if (document.visibilityState === "visible") void load();
+  }, REFRESH_MS);
+  document.addEventListener("visibilitychange", onFocus);
+}
+
+function stop() {
+  generation += 1;
+  if (timer) clearInterval(timer);
+  timer = null;
+  document.removeEventListener("visibilitychange", onFocus);
+  snapshot = EMPTY;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
+  if (listeners.size === 1) start();
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) stop();
   };
 }
-const getSnapshot = () => {
-  load();
-  return snapshot;
-};
-const getServerSnapshot = () => SERVER_SNAPSHOT;
+
+const getSnapshot = () => snapshot;
+const getServerSnapshot = () => EMPTY;
+
+/** Put the server's copy of one entry into the list. */
+function upsert(entry: FoodFeedback) {
+  const exists = snapshot.entries.some((e) => e.id === entry.id);
+  emit({
+    ...snapshot,
+    entries: exists ? snapshot.entries.map((e) => (e.id === entry.id ? entry : e)) : [entry, ...snapshot.entries],
+  });
+}
+
+async function send(url: string, method: "POST" | "PATCH", body: unknown) {
+  try {
+    const res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const { body: data, message } = await readMessage(res);
+    // A refused action still returns the latest copy: show it.
+    if (data?.entry) upsert(data.entry as FoodFeedback);
+    return res.ok ? { ok: true as const, data } : { ok: false as const, error: message };
+  } catch {
+    return { ok: false as const, error: "Network error. Please try again." };
+  }
+}
 
 // ---- actions ----
-/**
- * A Student submits feedback, or edits their own feedback for the same meal and date. There is one
- * entry per student, meal and date, so a repeated submission can never create a duplicate.
- */
-function submit(input: SubmitInput): ActionResult<{ entry: FoodFeedback; mode: "created" | "updated" }> {
-  load();
-  if (Object.keys(validateRatings(input.ratings)).length > 0) return fail("Please complete all ratings before submitting.");
-  const comment = input.comment.trim();
-  if (comment.length > COMMENT_MAX) return fail(`Keep the comment under ${COMMENT_MAX} characters.`);
-
-  const now = new Date().toISOString();
-  const existing = snapshot.entries.find(
-    (e) => e.student.key === input.student.key && e.meal === input.meal && e.date === input.date
-  );
-
-  if (existing) {
-    if (existing.date !== todayKey()) return fail("Feedback from a previous date is read-only.");
-    // Status, review and response are untouched: only the Student's own content changes.
-    const entry: FoodFeedback = { ...existing, ratings: { ...input.ratings }, comment, updatedAt: now };
-    commit(replace(existing.id, entry), snapshot.nextId);
-    return { ok: true, value: { entry, mode: "updated" } };
-  }
-
-  if (input.date !== todayKey()) return fail("Feedback can only be submitted for today's meals.");
-  const entry: FoodFeedback = {
-    id: formatFeedbackId(snapshot.nextId),
-    student: { ...input.student },
-    meal: input.meal,
-    date: input.date,
-    mealStart: input.mealStart,
-    mealEnd: input.mealEnd,
-    menuItems: [...input.menuItems],
-    ratings: { ...input.ratings },
-    comment,
-    status: "pending_review",
-    createdAt: now,
-    updatedAt: now,
-    reviewedAt: null,
-    reviewedBy: null,
-    response: null,
-    sample: false,
-  };
-  commit([...snapshot.entries, entry], snapshot.nextId + 1);
-  return { ok: true, value: { entry, mode: "created" } };
+/** A Student submits feedback for one of today's meals, or edits it the same day. */
+async function submit(input: SubmitInput): Promise<ActionResult<{ entry: FoodFeedback; mode: "created" | "updated" }>> {
+  const result = await send("/api/food-feedback", "POST", input);
+  if (!result.ok) return result;
+  return { ok: true, value: { entry: result.data.entry, mode: result.data.mode } };
 }
 
 /** Pending Review to Reviewed. Any warden may do this for any block. */
-function markReviewed(id: string, warden: FeedbackWarden): ActionResult<FoodFeedback> {
-  load();
-  const existing = snapshot.entries.find((e) => e.id === id);
-  if (!existing) return fail("This feedback could not be found.");
-  if (existing.status === "reviewed") return fail("Another warden has already marked this feedback as reviewed.");
-  if (existing.status === "responded") return fail("This feedback has already been responded to.");
-
-  const entry: FoodFeedback = {
-    ...existing,
-    status: "reviewed",
-    reviewedAt: new Date().toISOString(),
-    reviewedBy: { ...warden },
-  };
-  commit(replace(id, entry), snapshot.nextId);
-  return { ok: true, value: entry };
+async function markReviewed(id: string): Promise<ActionResult<FoodFeedback>> {
+  const result = await send(`/api/food-feedback/${encodeURIComponent(id)}`, "PATCH", { action: "review" });
+  return result.ok ? { ok: true, value: result.data.entry } : result;
 }
 
 /** Pending Review or Reviewed to Responded. The response cannot be empty. */
-function respond(id: string, text: string, warden: FeedbackWarden): ActionResult<FoodFeedback> {
-  load();
-  const reply = text.trim();
-  if (!reply) return fail("Enter a response before submitting.");
-  if (reply.length > RESPONSE_MAX) return fail(`Keep the response under ${RESPONSE_MAX} characters.`);
-
-  const existing = snapshot.entries.find((e) => e.id === id);
-  if (!existing) return fail("This feedback could not be found.");
-  if (existing.status === "responded") return fail("Another warden has already responded to this feedback.");
-
-  const entry: FoodFeedback = {
-    ...existing,
-    status: "responded",
-    response: { text: reply, at: new Date().toISOString(), by: { ...warden } },
-  };
-  commit(replace(id, entry), snapshot.nextId);
-  return { ok: true, value: entry };
+async function respond(id: string, text: string): Promise<ActionResult<FoodFeedback>> {
+  const result = await send(`/api/food-feedback/${encodeURIComponent(id)}`, "PATCH", { action: "respond", text });
+  return result.ok ? { ok: true, value: result.data.entry } : result;
 }
 
-/** Discard everything and go back to the sample dataset. */
-function reset() {
-  loaded = true;
-  const seed = buildSeed();
-  commit(seed.entries, seed.nextId);
-}
-
-export const feedbackStore = { subscribe, getSnapshot, getServerSnapshot, submit, markReviewed, respond, reset };
+export const feedbackStore = {
+  subscribe,
+  getSnapshot,
+  getServerSnapshot,
+  submit,
+  markReviewed,
+  respond,
+  refresh: () => load(),
+};

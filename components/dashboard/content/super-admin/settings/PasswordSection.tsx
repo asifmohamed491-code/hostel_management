@@ -13,7 +13,7 @@ import { changePasswordSchema, type ChangePasswordInput } from "@/lib/settings-v
 
 const EMPTY: ChangePasswordInput = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
-export function PasswordSection({ notify }: { notify: Notify }) {
+export function PasswordSection({ notify, apiBase = "/api/super-admin" }: { notify: Notify; apiBase?: string }) {
   const {
     register,
     handleSubmit,
@@ -27,7 +27,7 @@ export function PasswordSection({ notify }: { notify: Notify }) {
   async function change() {
     if (!pending || saving) return;
     setSaving(true);
-    const result = await sendSettings("/api/super-admin/settings/password", "POST", pending);
+    const result = await sendSettings(`${apiBase}/settings/password`, "POST", pending);
     setSaving(false);
     setPending(null);
     if (!result.ok) {

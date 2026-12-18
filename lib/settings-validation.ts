@@ -61,5 +61,20 @@ export const notificationPreferencesSchema = z
   .object({ studentAttendance: z.boolean(), attendanceSession: z.boolean() })
   .strict();
 
+export const wardenNotificationPreferencesSchema = z
+  .object({ studentAttendance: z.boolean(), foodFeedback: z.boolean() })
+  .strict();
+
+/** Warden Settings -> Attendance. lateAfter "" switches late marking off. */
+export const attendanceSettingsSchema = z
+  .object({
+    qrValidityMinutes: z.number().int().min(15, "At least 15 minutes").max(720, "At most 12 hours"),
+    lateAfter: z
+      .string()
+      .trim()
+      .regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, "Use a 24-hour time such as 07:30"),
+  })
+  .strict();
+
 export type ProfileInput = z.input<typeof profileSchema>;
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;

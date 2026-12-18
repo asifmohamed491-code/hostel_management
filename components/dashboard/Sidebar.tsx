@@ -21,6 +21,7 @@ function NavRow({
   onNavigate?: () => void;
 }) {
   const [open, setOpen] = useState(active && !!item.children);
+  const pathname = usePathname();
   const Icon = item.icon;
   const hasChildren = !!item.children?.length;
 
@@ -86,7 +87,11 @@ function NavRow({
                   key={child.href}
                   href={child.href}
                   onClick={onNavigate}
-                  className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-heading/60 transition-colors hover:bg-[#E3D8FB]/30 hover:text-[#6E42F5]"
+                  aria-current={pathname === child.href ? "page" : undefined}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-[#E3D8FB]/30 hover:text-[#6E42F5]",
+                    pathname === child.href ? "bg-[#E3D8FB]/45 font-semibold text-[#6E42F5]" : "text-heading/60"
+                  )}
                 >
                   {child.label}
                 </Link>
@@ -140,7 +145,8 @@ export function SidebarNavContent({ onNavigate }: { onNavigate?: () => void } = 
 
   const isActive = (item: NavItem) =>
     pathname === item.href ||
-    (item.href !== "/dashboard" && pathname.startsWith(item.href)) ||
+    // Role homes such as /dashboard/student are prefixes of every page, so they only match exactly.
+    (!/^\/dashboard(\/[^/]+)?$/.test(item.href) && pathname.startsWith(item.href + "/")) ||
     !!item.children?.some((c) => pathname === c.href || pathname.startsWith(c.href));
 
   return (

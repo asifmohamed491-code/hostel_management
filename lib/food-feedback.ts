@@ -1,8 +1,6 @@
-// Food Feedback - Phase 1 (frontend preview only).
-//
-// Types, rules, statistics, filters and the sample dataset shared by the Student and Warden pages.
-// Nothing here touches a database or an API. Phase 2 can return these same shapes from API routes.
-import { MEALS, addDays, formatDate, todayKey, type MealId } from "@/lib/food-menu";
+// Food Feedback - types, rules, statistics and filters shared by the Student and Warden pages
+// and by the API (lib/food-feedback-server.ts returns these same shapes from MongoDB).
+import { MEALS, formatDate, todayKey, type MealId } from "@/lib/food-menu";
 
 // ---------------------------------------------------------------------------------------------
 // Rules
@@ -79,7 +77,7 @@ export interface FoodFeedback {
   reviewedAt: string | null;
   reviewedBy: FeedbackWarden | null;
   response: WardenResponse | null;
-  /** True for the built-in sample entries, so the UI can label them. */
+  /** Always false now; kept so older UI pieces keep compiling. */
   sample: boolean;
 }
 
@@ -245,134 +243,3 @@ export function sortFeedback(list: readonly FoodFeedback[]): FoodFeedback[] {
   );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Preview identities
-// ---------------------------------------------------------------------------------------------
-// Sample students reuse the demo accounts of scripts/seed-demo-hostel.ts, so signing in as one of
-// those accounts shows that student's sample history (history is matched by register number).
-const SAMPLE_STUDENTS = {
-  asif: { key: "812924104001", name: "Mohamed Asif", registerNumber: "812924104001", block: "Block A", room: "A-101" },
-  vignesh: { key: "812924104009", name: "Vignesh S", registerNumber: "812924104009", block: "Block B", room: "B-201" },
-  priya: { key: "812924104006", name: "Priya Sharma", registerNumber: "812924104006", block: "Block A", room: "A-102" },
-  kavya: { key: "812924104010", name: "Kavya M", registerNumber: "812924104010", block: "Block B", room: "B-201" },
-  dinesh: { key: "812924104013", name: "Dinesh Kumar", registerNumber: "812924104013", block: "Block B", room: "B-202" },
-  keerthana: { key: "812924104015", name: "Keerthana M", registerNumber: "812924104015", block: "Block C", room: "C-301" },
-} satisfies Record<string, FeedbackStudent>;
-
-export const WARDEN_A: FeedbackWarden = { key: "preview-warden-a", name: "Warden A", block: "Block A" };
-export const WARDEN_B: FeedbackWarden = { key: "preview-warden-b", name: "Warden B", block: "Block B" };
-
-export type PersonaId = "student-a" | "student-b" | "warden-a" | "warden-b";
-
-export interface Persona {
-  id: PersonaId;
-  role: "student" | "warden";
-  label: string;
-  detail: string;
-  student?: FeedbackStudent;
-  warden?: FeedbackWarden;
-}
-
-/** Development-only identities. Student A and B are demo accounts; Warden A and B are generic. */
-export const PERSONAS: Persona[] = [
-  { id: "student-a", role: "student", label: "Student A", detail: "Mohamed Asif, Block A, A-101", student: SAMPLE_STUDENTS.asif },
-  { id: "student-b", role: "student", label: "Student B", detail: "Vignesh S, Block B, B-201", student: SAMPLE_STUDENTS.vignesh },
-  { id: "warden-a", role: "warden", label: "Warden A", detail: "Block A", warden: WARDEN_A },
-  { id: "warden-b", role: "warden", label: "Warden B", detail: "Block B", warden: WARDEN_B },
-];
-
-export const isPersonaId = (value: unknown): value is PersonaId => PERSONAS.some((p) => p.id === value);
-
-// ---------------------------------------------------------------------------------------------
-// Sample dataset
-// ---------------------------------------------------------------------------------------------
-interface SeedRow {
-  /** Days before today. */
-  day: number;
-  meal: MealId;
-  who: keyof typeof SAMPLE_STUDENTS;
-  /** overall, taste, quality, quantity, hygiene. */
-  r: [number, number, number, number, number];
-  comment?: string;
-  status?: "reviewed" | "responded";
-  by?: "a" | "b";
-  reply?: string;
-  edited?: boolean;
-}
-
-// Oldest first, so feedback IDs rise with time. Today's rows are all breakfast, so every Student
-// still has lunch and dinner to submit. Any warden may act on any block (A answers Block B, etc.).
-const SEED_ROWS: SeedRow[] = [
-  { day: 5, meal: "breakfast", who: "asif", r: [4, 4, 4, 4, 5], comment: "Idli was soft and the sambar was tasty.", status: "responded", by: "a", reply: "Thank you. We will keep the sambar recipe consistent." },
-  { day: 5, meal: "lunch", who: "vignesh", r: [2, 2, 3, 2, 4], comment: "Rice was undercooked and the portion was small.", status: "responded", by: "b", reply: "Sorry about this. We have spoken to the kitchen team about cooking time and portion size." },
-  { day: 5, meal: "dinner", who: "priya", r: [5, 5, 5, 4, 5], status: "reviewed", by: "a" },
-  { day: 4, meal: "breakfast", who: "kavya", r: [3, 3, 3, 3, 4], comment: "Okay overall, but the chutney was too watery.", status: "reviewed", by: "b" },
-  { day: 4, meal: "lunch", who: "dinesh", r: [1, 1, 2, 2, 2], comment: "Food was cold and the curry was very salty.", status: "responded", by: "a", reply: "Thank you for flagging this. We have asked the kitchen to serve food hotter and to use less salt." },
-  { day: 4, meal: "dinner", who: "keerthana", r: [4, 4, 4, 5, 4], comment: "Chapati was fresh and soft." },
-  { day: 3, meal: "breakfast", who: "asif", r: [3, 3, 4, 3, 4], comment: "Same menu as last week.", status: "reviewed", by: "a" },
-  { day: 3, meal: "lunch", who: "priya", r: [4, 4, 4, 4, 4] },
-  { day: 3, meal: "dinner", who: "vignesh", r: [2, 2, 2, 3, 3], comment: "Everything was too oily." },
-  { day: 2, meal: "breakfast", who: "kavya", r: [5, 5, 5, 5, 5], comment: "Excellent pongal today.", status: "responded", by: "b", reply: "Glad you enjoyed it. We will pass this on to the cooks." },
-  { day: 2, meal: "lunch", who: "keerthana", r: [3, 3, 3, 4, 3], comment: "Average meal." },
-  { day: 2, meal: "dinner", who: "asif", r: [4, 5, 4, 4, 4], comment: "Dosa was crisp and hot." },
-  { day: 2, meal: "dinner", who: "dinesh", r: [2, 2, 3, 2, 3], comment: "The quantity was not enough and it ran out early." },
-  { day: 1, meal: "breakfast", who: "asif", r: [3, 3, 3, 3, 4], comment: "Idli was a little hard." },
-  { day: 1, meal: "breakfast", who: "vignesh", r: [4, 4, 4, 4, 4], comment: "A good start to the day.", status: "reviewed", by: "b" },
-  { day: 1, meal: "lunch", who: "asif", r: [5, 5, 5, 5, 5], comment: "Best lunch of the week.", status: "responded", by: "a", reply: "Thank you for the kind words." },
-  { day: 1, meal: "lunch", who: "priya", r: [3, 3, 2, 3, 4], comment: "Vegetables were overcooked." },
-  { day: 1, meal: "dinner", who: "asif", r: [4, 4, 5, 4, 4], comment: "Chapati and paneer were nice.", status: "reviewed", by: "a" },
-  { day: 1, meal: "dinner", who: "kavya", r: [4, 4, 4, 4, 5] },
-  { day: 1, meal: "dinner", who: "keerthana", r: [1, 1, 1, 2, 1], comment: "Found a hair in the rice. Hygiene needs attention." },
-  { day: 0, meal: "breakfast", who: "asif", r: [4, 4, 4, 3, 4], comment: "Upma was good but the portion was a little small.", edited: true },
-  { day: 0, meal: "breakfast", who: "vignesh", r: [3, 3, 3, 4, 4], comment: "Coffee was lukewarm.", status: "responded", by: "a", reply: "Thanks for letting us know. We will check the flask temperature." },
-  { day: 0, meal: "breakfast", who: "kavya", r: [5, 5, 4, 5, 5] },
-  { day: 0, meal: "breakfast", who: "dinesh", r: [2, 2, 2, 3, 3], comment: "Dosa was dry.", status: "reviewed", by: "b" },
-];
-
-const MINUTE = 60_000;
-
-/** The sample dataset, with dates relative to today so edit and read-only states always exist. */
-export function buildSeed(now: Date = new Date()): { entries: FoodFeedback[]; nextId: number } {
-  const today = todayKey();
-  const clamp = (ms: number) => new Date(Math.min(ms, now.getTime())).toISOString();
-  let todayIndex = 0;
-
-  const entries = SEED_ROWS.map((row, index): FoodFeedback => {
-    const date = addDays(today, -row.day);
-    const { start, end } = mealMeta(row.meal);
-    const isToday = row.day === 0;
-
-    // Today's rows are stamped just before "now"; earlier rows shortly after their meal ended.
-    const created = isToday
-      ? now.getTime() - (150 - 20 * todayIndex++) * MINUTE
-      : new Date(`${date}T${end}:00+05:30`).getTime() + (20 + (index % 4) * 7) * MINUTE;
-    const reviewedMs = created + (isToday ? 25 : 90) * MINUTE;
-    const respondedMs = created + (isToday ? 40 : 240) * MINUTE;
-
-    const warden = row.by === "b" ? WARDEN_B : WARDEN_A;
-    const [overall, taste, quality, quantity, hygiene] = row.r;
-    const status = row.status ?? "pending_review";
-
-    return {
-      id: formatFeedbackId(index + 1),
-      student: { ...SAMPLE_STUDENTS[row.who] },
-      meal: row.meal,
-      date,
-      mealStart: start,
-      mealEnd: end,
-      menuItems: [],
-      ratings: { overall, taste, quality, quantity, hygiene },
-      comment: row.comment ?? "",
-      status,
-      createdAt: clamp(created),
-      updatedAt: clamp(row.edited ? created + 10 * MINUTE : created),
-      reviewedAt: status === "reviewed" ? clamp(reviewedMs) : null,
-      reviewedBy: status === "reviewed" ? warden : null,
-      response:
-        status === "responded" && row.reply ? { text: row.reply, at: clamp(respondedMs), by: warden } : null,
-      sample: true,
-    };
-  });
-
-  return { entries, nextId: entries.length + 1 };
-}
