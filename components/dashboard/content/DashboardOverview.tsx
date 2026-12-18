@@ -17,7 +17,7 @@ import { DashboardSkeleton } from "@/components/dashboard/content/DashboardSkele
 import { WelcomeAttendanceRow } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { WardenAttendanceCard } from "@/components/dashboard/content/warden/WardenAttendanceCard";
 import { StatCardsRow } from "@/components/dashboard/content/StatCardsRow";
-import { WardenReveal } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ChartsRow } from "@/components/dashboard/content/ChartsRow";
 import { BottomRow } from "@/components/dashboard/content/BottomRow";
@@ -60,10 +60,10 @@ function DashboardContent() {
     return <DashboardSkeleton />;
   }
 
-  // Once ready: render the ENTIRE real dashboard at once. Mounting WardenReveal is
+  // Once ready: render the ENTIRE real dashboard at once. Mounting DashboardReveal is
   // what starts the entrance, so it always plays on real data.
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div data-reveal-group className="xl:h-[232px] xl:shrink-0">
         <WelcomeAttendanceRow wardenName={user?.fullName?.trim() || "Warden"} />
       </div>
@@ -83,7 +83,7 @@ function DashboardContent() {
       <div data-reveal-group className="xl:h-[228px] xl:shrink-0 xl:pb-1">
         <BottomRow />
       </div>
-    </WardenReveal>
+    </DashboardReveal>
   );
 }
 

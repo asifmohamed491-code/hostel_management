@@ -9,7 +9,7 @@ import { BarChart, DonutChart } from "@/components/dashboard/content/reports/Rep
 import { EmptyNote, FIELD, GLASS, Pager, ReportHeader, ReportSkeleton, StatCards } from "@/components/dashboard/content/reports/ReportParts";
 import { LoadError } from "@/components/dashboard/content/rules/RulesParts";
 import { RoomModal as Modal } from "@/components/dashboard/content/super-admin/rooms/RoomModal";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { fetchAll, useOccupancyReport } from "@/hooks/useReports";
 import { cn } from "@/lib/cn";
 import { formatFloor } from "@/lib/hostel-rooms";
@@ -111,7 +111,7 @@ export function OccupancyReport() {
   const detailBlock = block ? blocks.find((b) => b.name === block) : null;
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <ReportHeader title="Occupancy Report" subtitle="Bed capacity and occupancy across hostel blocks and rooms." at={data.generatedAt} refreshing={!ready} onRefresh={reload} onExport={download} exporting={exporting} disabled={summary.rooms === 0} />
       {error && <LoadError message={error} onRetry={reload} />}
       {exportError && <LoadError message={exportError} onRetry={() => setExportError(null)} />}
@@ -252,7 +252,7 @@ export function OccupancyReport() {
           </div>
 
           <DashboardCard title="Room-wise Occupancy" subtitle={`Showing ${data.total} rooms`} icon={<DoorClosed className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col gap-4 px-[15px] py-4 sm:px-[19px]">
-            <WardenSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
+            <DashboardSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
             <div className="oasys-scrollbar hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-left text-[12.5px]">
                 <thead>
@@ -309,7 +309,7 @@ export function OccupancyReport() {
                 </li>
               ))}
             </ul>
-            </WardenSwap>
+            </DashboardSwap>
             <Pager page={data.page} pages={data.totalPages} onPage={setPage} />
           </DashboardCard>
         </div>
@@ -384,6 +384,6 @@ export function OccupancyReport() {
           </button>
         </Modal>
       )}
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

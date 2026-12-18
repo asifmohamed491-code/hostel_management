@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
 import { ReportSkeleton } from "@/components/dashboard/content/reports/ReportParts";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { cn } from "@/lib/cn";
 import { getAttendanceDate } from "@/lib/attendance-date";
 import {
@@ -114,7 +114,7 @@ export default function AttendanceReportPage() {
   if (!loadedOnce) return <ReportSkeleton />;
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-5 pt-4 xl:gap-6 xl:pt-5 pb-10">
+    <DashboardReveal className="flex w-full flex-col gap-5 pt-4 xl:gap-6 xl:pt-5 pb-10">
       {/* Back Button & Title */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -283,7 +283,7 @@ export default function AttendanceReportPage() {
           </span>
         </div>
 
-        <WardenSwap id={`${dateFilter}|${statusFilter}|${search}`} ready={!loading}>
+        <DashboardSwap id={`${dateFilter}|${statusFilter}|${search}`} ready={!loading}>
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -370,9 +370,9 @@ export default function AttendanceReportPage() {
             </table>
           </div>
         )}
-        </WardenSwap>
+        </DashboardSwap>
       </div>
-    </WardenReveal>
+    </DashboardReveal>
   );
 }
 

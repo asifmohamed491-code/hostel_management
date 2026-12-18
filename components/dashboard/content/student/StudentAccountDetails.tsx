@@ -18,6 +18,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { InitialsAvatar } from "@/components/dashboard/content/InitialsAvatar";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -59,7 +61,15 @@ function InfoRow({
 export function StudentAccountDetails() {
   const { user, loading } = useCurrentUser();
 
-  const fullName = user?.fullName?.trim() || (loading ? "Loading..." : "Student");
+  if (loading) {
+    return (
+      <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+        <ListSkeleton />
+      </div>
+    );
+  }
+
+  const fullName = user?.fullName?.trim() || "Student";
   const roleLabel = user ? ROLE_LABELS[user.role] : ROLE_LABELS.student;
   const initials = user ? getInitials(user.fullName) : "";
 
@@ -77,7 +87,7 @@ export function StudentAccountDetails() {
   const roomType = NOT_AVAILABLE;
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header + breadcrumb */}
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">
@@ -209,7 +219,7 @@ export function StudentAccountDetails() {
       </DashboardCard>
 
       {/* Info cards (2-column Grid) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
+      <div data-reveal-group className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
         {/* Personal Information */}
         <DashboardCard
           title="Personal Information"
@@ -299,6 +309,6 @@ export function StudentAccountDetails() {
           </Link>
         </DashboardCard>
       </div>
-    </div>
+    </DashboardReveal>
   );
 }

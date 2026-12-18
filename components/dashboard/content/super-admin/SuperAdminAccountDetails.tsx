@@ -11,6 +11,8 @@ import {
   Lock,
 } from "lucide-react";
 
+import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { ROLE_LABELS, getInitials } from "@/lib/user-display";
@@ -33,8 +35,15 @@ const ACCESS_LEVEL = NOT_AVAILABLE;
 export function SuperAdminAccountDetails() {
   const { user, loading } = useCurrentUser();
 
-  const fullName =
-    user?.fullName?.trim() || (loading ? "Loading..." : "Super Admin");
+  if (loading) {
+    return (
+      <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+        <ListSkeleton />
+      </div>
+    );
+  }
+
+  const fullName = user?.fullName?.trim() || "Super Admin";
   const roleLabel = user ? ROLE_LABELS[user.role] : ROLE_LABELS.super_admin;
   const initials = user ? getInitials(user.fullName) : "";
 
@@ -43,7 +52,7 @@ export function SuperAdminAccountDetails() {
   const department = user?.department?.trim() || NOT_AVAILABLE;
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <AccountDetailsPageHeader dashboardHref="/dashboard/super-admin" />
 
       <ProfileSummaryCard
@@ -58,7 +67,7 @@ export function SuperAdminAccountDetails() {
       />
 
       {/* Info cards (2-column Grid) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
+      <div data-reveal-group className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:gap-5">
         {/* Personal Information */}
         <DashboardCard
           title="Personal Information"
@@ -99,6 +108,6 @@ export function SuperAdminAccountDetails() {
         {/* Account Security (Matched Full Height with System Info) */}
         <AccountSecurityCard icon={<ShieldCheck className="h-[18px] w-[18px]" />} />
       </div>
-    </div>
+    </DashboardReveal>
   );
 }

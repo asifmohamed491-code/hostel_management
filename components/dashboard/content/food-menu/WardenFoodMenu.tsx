@@ -19,7 +19,7 @@ import {
   WardenReportToast as Toast,
   type ToastMessage,
 } from "@/components/dashboard/content/super-admin/warden-report/WardenReportToast";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { useFoodMenu } from "@/hooks/useFoodMenu";
 import {
   formatDate,
@@ -76,7 +76,7 @@ export function WardenFoodMenu() {
   ];
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" subtitle="Manage daily hostel meals and food schedules." date={date}>
         <button type="button" className={PRIMARY} onClick={() => setDialog({ type: "form", meal: "breakfast" })}>
           <Plus className="h-4 w-4" />
@@ -115,7 +115,7 @@ export function WardenFoodMenu() {
         </div>
       </div>
 
-      <WardenSwap id={`${view}:${view === "weekly" ? week[0] : date}`} ready={ready}>
+      <DashboardSwap id={`${view}:${view === "weekly" ? week[0] : date}`} ready={ready}>
       {!ready ? (
         <MenuSkeleton />
       ) : view === "daily" ? (
@@ -147,7 +147,7 @@ export function WardenFoodMenu() {
           }}
         />
       )}
-      </WardenSwap>
+      </DashboardSwap>
 
       {dialog?.type === "form" && (
         <FoodItemModal
@@ -205,6 +205,6 @@ export function WardenFoodMenu() {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

@@ -41,6 +41,7 @@ import {
   QrCode,
   CameraOff,
 } from "lucide-react";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { evaluateGeofence, type GeofenceConfig } from "@/lib/constants/geofence";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
@@ -1205,7 +1206,7 @@ export function StudentAttendance() {
   }, [checkSession]);
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={stage !== "checking-session"} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Back nav */}
       <button
         type="button"
@@ -1227,7 +1228,7 @@ export function StudentAttendance() {
       </div>
 
       {/* Stage content — fills available width */}
-      <div className="pb-4">
+      <DashboardSwap id={stage} className="pb-4">
         {stage === "checking-session" && <CheckingSessionStage />}
 
         {stage === "checking-location" && (
@@ -1281,11 +1282,11 @@ export function StudentAttendance() {
             onRetry={handleRetry}
           />
         )}
-      </div>
+      </DashboardSwap>
 
       {/* Student Attendance History */}
       <StudentAttendanceHistory key={stage} />
-    </div>
+    </DashboardReveal>
   );
 }
 

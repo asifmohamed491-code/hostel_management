@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { getInitials } from "@/lib/user-display";
 import { cn } from "@/lib/cn";
@@ -267,7 +268,7 @@ export function SuperAdminWardens() {
   );
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={data !== null || error !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header: title + breadcrumb, Create Warden on the right */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -372,7 +373,7 @@ export function SuperAdminWardens() {
                     <th className="px-4 pb-1 text-right font-semibold">Action</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-rows>
                   {wardens.map((w) => (
                     <tr key={w.id} className="group">
                       <td className="sa-student-action-btn rounded-l-2xl border-y border-l border-slate-200/80 bg-white/80 px-4 py-3 transition-colors group-hover:bg-white">
@@ -407,7 +408,7 @@ export function SuperAdminWardens() {
             </div>
 
             {/* Mobile cards */}
-            <ul className="flex flex-col gap-2.5 md:hidden">
+            <ul data-rows className="flex flex-col gap-2.5 md:hidden">
               {wardens.map((w) => (
                 <li
                   key={w.id}
@@ -480,6 +481,6 @@ export function SuperAdminWardens() {
           </div>
         )}
       </DashboardCard>
-    </div>
+    </DashboardReveal>
   );
 }

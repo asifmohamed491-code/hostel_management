@@ -12,6 +12,7 @@
 "use client";
 
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { WelcomeCard } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { SuperAdminStatCardsRow } from "@/components/dashboard/content/super-admin/SuperAdminStatCardsRow";
 import { SuperAdminSecondRow } from "@/components/dashboard/content/super-admin/SuperAdminSecondRow";
@@ -58,12 +59,12 @@ function SuperAdminDashboardContent() {
     );
   }
 
-  if (!isDashboardReady) {
+  if (!isDashboardReady || userLoading) {
     return <SuperAdminDashboardSkeleton />;
   }
 
   return (
-    <div className="flex w-full flex-col gap-5 pb-2 pt-4 xl:gap-6 xl:pt-5 transition-opacity duration-300">
+    <DashboardReveal className="flex w-full flex-col gap-5 pb-2 pt-4 xl:gap-6 xl:pt-5">
       <WelcomeCard
         greeting="Welcome back,"
         name={`${displayName}`}
@@ -71,13 +72,13 @@ function SuperAdminDashboardContent() {
       />
 
       <SuperAdminStatCardsRow />
-      <div className="w-full">
+      <div data-reveal-group className="w-full">
         <SuperAdminSecondRow />
       </div>
-      <div className="w-full">
+      <div data-reveal-group className="w-full">
         <SuperAdminThirdRow />
       </div>
-    </div>
+    </DashboardReveal>
   );
 }
 

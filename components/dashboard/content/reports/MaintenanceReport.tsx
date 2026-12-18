@@ -12,7 +12,7 @@ import { WardenRequestModal } from "@/components/dashboard/content/maintenance/W
 import { BarChart, DonutChart, TrendChart } from "@/components/dashboard/content/reports/ReportCharts";
 import { EmptyNote, FIELD, GLASS, Pager, ReportHeader, ReportSkeleton, StatCards } from "@/components/dashboard/content/reports/ReportParts";
 import { LoadError } from "@/components/dashboard/content/rules/RulesParts";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { fetchAll, useMaintenanceReport } from "@/hooks/useReports";
 import { cn } from "@/lib/cn";
 import { MAINT_CATEGORIES, STATUS_LABEL, formatDay } from "@/lib/maintenance";
@@ -112,7 +112,7 @@ export function MaintenanceReport() {
   }
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <ReportHeader title="Maintenance Report" subtitle="Maintenance statistics and trends across the hostel." at={data.generatedAt} refreshing={!ready} onRefresh={reload} onExport={download} exporting={exporting} disabled={s.total === 0} />
       {error && <LoadError message={error} onRetry={reload} />}
       {exportError && <LoadError message={exportError} onRetry={() => setExportError(null)} />}
@@ -244,7 +244,7 @@ export function MaintenanceReport() {
             </div>
 
             <DashboardCard title="Recent Maintenance Requests" subtitle={`Showing ${data.total} requests, newest first`} icon={<ClipboardList className="h-[18px] w-[18px]" />} className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col gap-4 px-[15px] py-4 sm:px-[19px]">
-              <WardenSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
+              <DashboardSwap id={`${data.page}|${JSON.stringify({ ...filters, query: search })}`} ready={ready}>
               <div className="oasys-scrollbar hidden overflow-x-auto xl:block">
                 <table className="w-full min-w-[980px] text-left text-[12.5px]">
                   <thead>
@@ -314,7 +314,7 @@ export function MaintenanceReport() {
                   </li>
                 ))}
               </ul>
-              </WardenSwap>
+              </DashboardSwap>
               <Pager page={data.page} pages={data.totalPages} onPage={setPage} />
             </DashboardCard>
           </>
@@ -322,6 +322,6 @@ export function MaintenanceReport() {
       </div>
 
       {viewing && <WardenRequestModal requestId={viewing} readOnly onClose={() => setViewing(null)} onDone={() => setViewing(null)} />}
-    </WardenReveal>
+    </DashboardReveal>
   );
 }

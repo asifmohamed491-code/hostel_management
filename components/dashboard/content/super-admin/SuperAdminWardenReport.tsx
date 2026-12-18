@@ -27,6 +27,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { WardenReportFilters } from "@/components/dashboard/content/super-admin/warden-report/WardenReportFilters";
 import { WardenEditModal } from "@/components/dashboard/content/super-admin/warden-report/WardenEditModal";
@@ -227,7 +228,7 @@ export function SuperAdminWardenReport() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={!loading} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header */}
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Warden Report</h1>
@@ -248,7 +249,7 @@ export function SuperAdminWardenReport() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
         {summaryCards.map(({ id, label, value, caption, Icon }) => (
           <div
             key={id}
@@ -261,7 +262,7 @@ export function SuperAdminWardenReport() {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
+            <p data-count className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
             <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -323,12 +324,14 @@ export function SuperAdminWardenReport() {
               </StateMessage>
             ) : (
               <div>
+                <DashboardSwap id={`${currentPage}|${search}|${JSON.stringify(filters)}`} ready={!refreshing}>
                 <WardenReportList
                   wardens={pageRows}
                   startIndex={startOffset + 1}
                   onView={setViewTarget}
                   onEdit={setEditTarget}
                 />
+                </DashboardSwap>
 
                 <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
                   <p className="text-[12.5px] font-medium text-heading/50">
@@ -385,6 +388,6 @@ export function SuperAdminWardenReport() {
         />
       )}
       <WardenReportToast toast={toast} onDismiss={dismissToast} />
-    </div>
+    </DashboardReveal>
   );
 }

@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { RoomCard } from "@/components/dashboard/content/super-admin/rooms/RoomCard";
 import {
@@ -247,7 +248,7 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
   );
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={rooms !== null || failure !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
@@ -303,7 +304,7 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
       )}
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
         {summaryCards.map(({ id, label, value, caption, Icon, progress }) => (
           <div
             key={id}
@@ -318,12 +319,12 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">
+            <p data-count className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">
               {value}
             </p>
             {progress !== undefined ? (
               <div className="relative z-10 mt-3 h-2 w-full overflow-hidden rounded-full bg-heading/[0.08]">
-                <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+                <div data-bar className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
               </div>
             ) : (
               <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
@@ -418,7 +419,7 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 xl:gap-3.5">
+            <div data-rows className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 xl:gap-3.5">
               {visibleRooms.map((room) => (
                 <RoomCard
                   key={room.id}
@@ -456,6 +457,6 @@ export function SuperAdminRooms({ blockName }: SuperAdminRoomsProps) {
       {modal?.type === "students" && studentsRoom && (
         <RoomStudentsModal key={studentsRoom.id} room={studentsRoom} onClose={() => setModal(null)} />
       )}
-    </div>
+    </DashboardReveal>
   );
 }

@@ -51,7 +51,7 @@ export function StudentList({ students, onView }: { students: StudentRow[]; onVi
               <th scope="col" className="px-3.5 pb-1 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {students.map((s) => (
               <tr key={s.id} className="group">
                 <td className={`${CELL} rounded-l-2xl border-l`}>
@@ -86,7 +86,7 @@ export function StudentList({ students, onView }: { students: StudentRow[]; onVi
       </div>
 
       {/* Cards (below xl) */}
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {students.map((s) => (
           <li
             key={s.id}

@@ -13,8 +13,7 @@
 // and so a future Warden usage of this component would match too.
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap-plugins";
+import type { ReactNode } from "react";
 
 interface RadialProgressProps {
   value: number;
@@ -53,72 +52,8 @@ export function RadialProgress({
   const targetOffset = circumference - (clampedValue / 100) * circumference;
   const center = size / 2;
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const circleRef = useRef<SVGCircleElement>(null);
-  const countRef = useRef<HTMLSpanElement>(null);
-
-  useGSAP(
-    () => {
-      if (prefersReducedMotion()) {
-        if (circleRef.current) {
-          gsap.set(circleRef.current, { strokeDashoffset: targetOffset });
-        }
-        if (countRef.current) {
-          countRef.current.textContent = `${Math.round(clampedValue)}%`;
-        }
-        return;
-      }
-
-      const scrollerEl =
-        document.getElementById("dashboard-scroll-container") || undefined;
-
-      const tl = gsap.timeline({
-        defaults: { ease: "power2.out" },
-        scrollTrigger: {
-          trigger: containerRef.current,
-          scroller: scrollerEl,
-          start: "top 90%",
-          once: true,
-        },
-      });
-
-      // 1. Ring stroke fill animation (0 -> target), same timing as
-      // the Warden dashboard's rings.
-      if (circleRef.current) {
-        tl.fromTo(
-          circleRef.current,
-          { strokeDashoffset: circumference },
-          { strokeDashoffset: targetOffset, duration: 1.4, ease: "power3.inOut" },
-          0
-        );
-      }
-
-      // 2. Center percentage count-up (0% -> target%), running
-      // alongside the ring so both land together.
-      if (countRef.current) {
-        const obj = { val: 0 };
-        tl.to(
-          obj,
-          {
-            val: clampedValue,
-            duration: 1.4,
-            ease: "power3.inOut",
-            onUpdate: () => {
-              if (countRef.current) {
-                countRef.current.textContent = `${Math.round(obj.val)}%`;
-              }
-            },
-          },
-          0
-        );
-      }
-    },
-    { scope: containerRef, dependencies: [clampedValue, size, strokeWidth] }
-  );
-
   return (
     <div
-      ref={containerRef}
       className={className}
       style={{ width: size, height: size, position: "relative" }}
     >
@@ -132,7 +67,8 @@ export function RadialProgress({
           strokeWidth={strokeWidth}
         />
         <circle
-          ref={circleRef}
+          data-ring
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
           cx={center}
           cy={center}
           r={radius}
@@ -141,13 +77,13 @@ export function RadialProgress({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference}
+          strokeDashoffset={targetOffset}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         {children ?? (
-          <span ref={countRef} className={valueClassName}>
-            0%
+          <span data-count className={valueClassName}>
+            {Math.round(clampedValue)}%
           </span>
         )}
         {label && (

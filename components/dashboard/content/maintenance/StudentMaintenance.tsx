@@ -5,6 +5,7 @@
 import { useCallback, useState } from "react";
 import { CheckCircle2, ClipboardList, Clock, Hourglass, Plus, Wrench } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import {
   GLASS,
@@ -87,7 +88,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/student" title="Maintenance Request" subtitle="Report a problem in your room or hostel and track its progress." crumb="My Requests">
         <button type="button" className={PRIMARY} onClick={() => setDialog({ type: "new" })}>
           <Plus className="h-4 w-4" />
@@ -96,7 +97,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
       </PageHeader>
       {error && <LoadError message={error} onRetry={reload} />}
 
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         {cards.map(({ label, value, caption, Icon }) => (
           <div key={label} className="sa-dashboard-card sa-dashboard-card--stat rounded-[22px] border border-white/60 bg-white/70 p-4 backdrop-blur-[20px]">
             <div className="flex items-center justify-between gap-2">
@@ -105,7 +106,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-heading">{value}</p>
+            <p data-count className="mt-2 text-2xl font-bold text-heading">{value}</p>
             <p className="text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -125,7 +126,7 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
             <p className="text-[12.5px] font-medium text-heading/50">Use New Maintenance Request to report a problem.</p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <ul data-rows className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {mine.map((r) => (
               <li key={r.id} className="sa-student-action-btn flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-4 backdrop-blur-md">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -201,6 +202,6 @@ export function StudentMaintenance({ openNew = false }: { openNew?: boolean }) {
         </Modal>
       )}
       <Toast toast={toast} onDismiss={dismiss} />
-    </div>
+    </DashboardReveal>
   );
 }

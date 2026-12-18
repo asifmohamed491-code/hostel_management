@@ -24,6 +24,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { StudentDetailsModal } from "@/components/dashboard/content/super-admin/students/StudentDetailsModal";
 import { StudentFilters } from "@/components/dashboard/content/super-admin/students/StudentFilters";
@@ -196,7 +197,7 @@ export function SuperAdminStudents() {
   ];
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={data !== null || error !== null} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       {/* Page header */}
       <div>
         <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">View Students</h1>
@@ -219,7 +220,7 @@ export function SuperAdminStudents() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
+      <div data-reveal-group className="grid grid-cols-2 gap-3.5 xl:grid-cols-4 xl:gap-4">
         {summaryCards.map(({ id, label, value, caption, Icon }) => (
           <div
             key={id}
@@ -232,7 +233,7 @@ export function SuperAdminStudents() {
                 <Icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
+            <p data-count className="relative z-10 mt-3 text-2xl font-bold tracking-tight text-heading xl:text-[28px]">{value}</p>
             <p className="relative z-10 mt-2 truncate text-[12px] font-medium text-heading/50">{caption}</p>
           </div>
         ))}
@@ -300,7 +301,9 @@ export function SuperAdminStudents() {
                   </p>
                 )}
 
-                <StudentList students={data.students} onView={setSelected} />
+                <DashboardSwap id={`${page}|${appliedQuery}|${JSON.stringify(filters)}`} ready={!isFetching}>
+                  <StudentList students={data.students} onView={setSelected} />
+                </DashboardSwap>
 
                 <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-heading/[0.06] pt-4 sm:flex-row">
                   <p className="text-[12.5px] font-medium text-heading/50">
@@ -339,6 +342,6 @@ export function SuperAdminStudents() {
       </DashboardCard>
 
       {selected && <StudentDetailsModal student={selected} onClose={() => setSelected(null)} />}
-    </div>
+    </DashboardReveal>
   );
 }

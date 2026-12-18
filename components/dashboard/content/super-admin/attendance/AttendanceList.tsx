@@ -43,7 +43,7 @@ export function AttendanceList({ rows, onView }: { rows: AttendanceRow[]; onView
               <th scope="col" className="px-2.5 pb-1 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody data-rows>
             {rows.map((r) => (
               <tr key={r.studentId} className="group">
                 <td className={`${CELL} rounded-l-2xl border-l`}>
@@ -71,7 +71,7 @@ export function AttendanceList({ rows, onView }: { rows: AttendanceRow[]; onView
         </table>
       </div>
 
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
+      <ul data-rows className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:hidden">
         {rows.map((r) => (
           <li key={r.studentId} className="sa-student-action-btn flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white/80 p-3.5 backdrop-blur-md">
             <div className="flex items-center gap-3">

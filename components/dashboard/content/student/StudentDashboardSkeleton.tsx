@@ -10,7 +10,7 @@ export function StudentDashboardSkeleton() {
     <div
       aria-busy="true"
       aria-label="Loading student dashboard data"
-      className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5 transition-opacity duration-300"
+      className="dash-motion flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5 transition-opacity duration-300"
     >
       {/* ── ROW 1: Welcome Card Skeleton ── */}
       <div className="relative flex min-h-[108px] w-full flex-col justify-center gap-2.5 rounded-[20px] border border-white/60 bg-gradient-to-br from-white/90 via-purple-50/60 to-indigo-50/50 p-6 shadow-lg shadow-purple-500/5 backdrop-blur-[17.4px]">

@@ -16,6 +16,7 @@ import {
   RULE_CATEGORIES,
   effective,
 } from "@/components/dashboard/content/rules/RulesParts";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { useStudentRules } from "@/hooks/useRules";
 import { cn } from "@/lib/cn";
 import type { StudentRule } from "@/lib/rules";
@@ -73,7 +74,7 @@ export function StudentRules() {
   const others = data.rules.filter((r) => r.priority !== "important");
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader
         home="/dashboard/student"
         subtitle="Please follow these guidelines to maintain a safe and comfortable hostel environment."
@@ -119,7 +120,8 @@ export function StudentRules() {
             })}
           </div>
 
-          <div aria-live="polite" className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
+          <div aria-live="polite">
+          <DashboardSwap id={`${search}|${category}`} ready={ready} className={cn("flex flex-col gap-4", !ready && "opacity-60 transition-opacity")}>
             {data.rules.length === 0 ? (
               <p className="py-10 text-center text-[13px] font-medium text-heading/50">No rules match your search or category.</p>
             ) : (
@@ -130,7 +132,7 @@ export function StudentRules() {
                       <ShieldAlert className="h-[18px] w-[18px] text-primary" aria-hidden />
                       Important Rules
                     </h2>
-                    <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    <ul data-rows className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                       {important.map((r) => (
                         <RuleCard key={r.id} rule={r} />
                       ))}
@@ -142,7 +144,7 @@ export function StudentRules() {
                     <h2 id="other-rules" className="mb-3 text-[15px] font-semibold text-heading">
                       {important.length > 0 ? "Other Rules" : "Rules"}
                     </h2>
-                    <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    <ul data-rows className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                       {others.map((r) => (
                         <RuleCard key={r.id} rule={r} />
                       ))}
@@ -151,9 +153,10 @@ export function StudentRules() {
                 )}
               </>
             )}
+          </DashboardSwap>
           </div>
         </>
       )}
-    </div>
+    </DashboardReveal>
   );
 }

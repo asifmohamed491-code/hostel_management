@@ -13,6 +13,7 @@
 "use client";
 
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { WelcomeCard } from "@/components/dashboard/content/WelcomeAttendanceRow";
 import { StudentSummaryRow } from "@/components/dashboard/content/student/StudentSummaryRow";
 import { StudentBottomRow } from "@/components/dashboard/content/student/StudentBottomRow";
@@ -69,7 +70,7 @@ function StudentDashboardContent() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5 transition-opacity duration-300">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <WelcomeCard
         greeting="Welcome back,"
         name={safeStudentName}
@@ -79,7 +80,7 @@ function StudentDashboardContent() {
 
       <StudentSummaryRow />
       <StudentBottomRow />
-    </div>
+    </DashboardReveal>
   );
 }
 

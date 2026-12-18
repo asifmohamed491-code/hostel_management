@@ -121,25 +121,22 @@ export function SidebarNavContent({ onNavigate }: { onNavigate?: () => void } = 
 
   // Same Sidebar nav for every role — only the nav items change, driven
   // entirely by lib/dashboard-nav.ts.
-  const { sections: navSections, role, loading } = useRoleNav();
+  const { sections: navSections } = useRoleNav();
 
-  // Warden only: the menu slides in once, after the signed-in user has loaded.
-  // Every other role keeps the static menu.
+  // The menu slides in once per page load. The role comes from the server, so
+  // the right menu is already there on the first frame for every role.
   const navRef = useRef<HTMLElement>(null);
-  const onWardenPage = pathname.startsWith("/dashboard/warden");
-  const isWarden = role ? role === "warden" : onWardenPage;
+  const animated = useRef(false);
 
-  useGSAP(
-    () => {
-      if (loading || !onWardenPage || !isWarden || prefersReducedMotion() || !navRef.current) return;
-      gsap.fromTo(
-        navRef.current.querySelectorAll("[data-nav-item]"),
-        { opacity: 0, x: -14 },
-        { opacity: 1, x: 0, duration: 0.4, ease: "power3.out", stagger: 0.035, clearProps: "opacity,transform" }
-      );
-    },
-    { dependencies: [loading] }
-  );
+  useGSAP(() => {
+    if (animated.current || !navSections.length || prefersReducedMotion() || !navRef.current) return;
+    animated.current = true;
+    gsap.fromTo(
+      navRef.current.querySelectorAll("[data-nav-item]"),
+      { opacity: 0, x: -14 },
+      { opacity: 1, x: 0, duration: 0.4, ease: "power3.out", stagger: 0.035, clearProps: "opacity,transform" }
+    );
+  });
 
   const isActive = (item: NavItem) =>
     pathname === item.href ||
@@ -166,7 +163,7 @@ export function SidebarNavContent({ onNavigate }: { onNavigate?: () => void } = 
         </div>
 
         {/* Nav */}
-        <nav ref={navRef} className={cn("px-3.5 pt-1", isWarden && "warden-nav", onWardenPage && loading && "opacity-0")}>
+        <nav ref={navRef} className="dash-nav px-3.5 pt-1">
           {navSections.map((section, idx) => (
             <div key={section.label ?? idx} className={idx === 0 ? "mb-1" : "mt-4"}>
               {section.label && (

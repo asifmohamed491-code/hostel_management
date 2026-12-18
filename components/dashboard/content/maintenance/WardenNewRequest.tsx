@@ -10,7 +10,7 @@ import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { GLASS, PRIMARY, PageHeader } from "@/components/dashboard/content/maintenance/MaintenanceParts";
 import { RequestForm } from "@/components/dashboard/content/maintenance/RequestForm";
 import { ListSkeleton } from "@/components/dashboard/content/rules/RulesParts";
-import { WardenReveal, WardenSwap } from "@/components/dashboard/content/warden/WardenMotion";
+import { DashboardReveal, DashboardSwap } from "@/components/dashboard/motion/DashboardMotion";
 import { createWardenRequest, useMaintenanceBlocks } from "@/hooks/useMaintenance";
 
 export function WardenNewRequest() {
@@ -27,9 +27,9 @@ export function WardenNewRequest() {
   }
 
   return (
-    <WardenReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
+    <DashboardReveal className="flex w-full flex-col gap-4 pt-4 xl:pt-5">
       <PageHeader home="/dashboard/warden" title="New Maintenance Request" subtitle="Create a request for any hostel block, or the whole hostel." crumb="New Request" />
-      <WardenSwap id={createdId ?? `form-${formKey}`}>
+      <DashboardSwap id={createdId ?? `form-${formKey}`}>
       {createdId ? (
         <DashboardCard className="sa-dashboard-card sa-dashboard-card--pearl" bodyClassName="flex flex-col items-center gap-3 px-4 py-12 text-center">
           <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden />
@@ -66,7 +66,7 @@ export function WardenNewRequest() {
           />
         </DashboardCard>
       )}
-      </WardenSwap>
-    </WardenReveal>
+      </DashboardSwap>
+    </DashboardReveal>
   );
 }

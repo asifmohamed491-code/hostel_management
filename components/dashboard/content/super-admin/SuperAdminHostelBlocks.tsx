@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 
+import { DashboardReveal } from "@/components/dashboard/motion/DashboardMotion";
 import { DashboardCard } from "@/components/dashboard/content/DashboardCard";
 import { BlockCard } from "@/components/dashboard/content/super-admin/hostel-blocks/BlockCard";
 import {
@@ -236,7 +237,7 @@ export function SuperAdminHostelBlocks() {
   );
 
   return (
-    <div className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
+    <DashboardReveal ready={!loading} className="flex w-full flex-col gap-4 pt-4 xl:gap-5 xl:pt-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[22px] font-semibold text-heading xl:text-[28px]">Manage Hostel Blocks</h1>
@@ -321,7 +322,7 @@ export function SuperAdminHostelBlocks() {
             </button>
           </StateMessage>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 xl:gap-3.5">
+          <div data-rows className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 xl:gap-3.5">
             {visibleBlocks.map((block) => (
               <BlockCard
                 key={block.name}
@@ -349,6 +350,6 @@ export function SuperAdminHostelBlocks() {
           onSubmit={(values) => saveBlock(editingBlock, values)}
         />
       )}
-    </div>
+    </DashboardReveal>
   );
 }
